@@ -469,28 +469,123 @@ summary:focus-visible {
 /* ---------- Banners (in-app reminders and messages) ---------- */
 .reminders { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .reminders:empty { display: none; }
+/* One message: icon, title and text, a small close button, and its buttons underneath (so the text is never squeezed). */
 .banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  background: var(--banner-bg);
-  border: 1.5px solid var(--banner-line);
-  border-radius: 16px;
-  padding: 11px 14px;
-  font-weight: 550;
+  --tone: var(--accent);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 10px;
+  background: color-mix(in srgb, var(--tone) 11%, var(--sheet));
+  border: 1.5px solid color-mix(in srgb, var(--tone) 34%, transparent);
+  border-radius: 18px;
+  padding: 12px 10px 12px 12px;
+  box-shadow: var(--shadow);
   animation: bannerIn 0.4s var(--spring) both;
 }
-.banner > span { min-width: 0; overflow-wrap: anywhere; }
-.banner.warn { background: var(--warn-bg); border-color: var(--warn-line); }
-.banner button {
-  flex: none;
-  background: transparent;
-  border: 1.5px solid var(--line);
+.banner.tone-overdue, .banner.tone-error { --tone: var(--red); }
+.banner.tone-info, .banner.tone-update { --tone: var(--accent); }
+.banner.tone-warn { --tone: var(--yellow); }
+.banner-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tone) 20%, transparent);
+  color: var(--tone);
+}
+.banner-icon svg { width: 20px; height: 20px; }
+.banner-body { min-width: 0; padding-top: 1px; }
+.banner-title { display: block; font-weight: 750; line-height: 1.25; }
+.banner-text { display: block; margin-top: 2px; font-weight: 500; color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.banner-x {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
   border-radius: 10px;
-  padding: 6px 11px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
+  transition: background 0.18s, transform 0.18s var(--spring);
+}
+.banner-x svg { width: 18px; height: 18px; }
+.banner-x:active { background: color-mix(in srgb, var(--tone) 18%, transparent); transform: scale(0.9); }
+.banner-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.banner-btn {
+  border: 1.5px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  background: transparent;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.18s var(--spring);
+}
+.banner-btn.is-primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.banner-btn:active { transform: scale(0.95); }
+.banner-bar { display: flex; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.banner-more, .banner-clear {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.banner-clear { margin-left: auto; color: var(--muted); }
+.banner-more:active, .banner-clear:active { background: var(--accent-soft); }
+
+/* Short messages about something you just did: bottom of the screen, fading away by themselves. */
+.toast {
+  --tone: var(--yellow);
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(92vw, 440px);
+  padding: 10px 16px 10px 10px;
+  border-radius: 16px;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 45%, var(--line));
+  box-shadow: var(--lift);
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: 0;
+  transform: translate(-50%, 18px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.25s var(--ease), transform 0.35s var(--spring);
+}
+.toast.tone-info { --tone: var(--accent); }
+.toast.is-in { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+.toast-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  color: var(--tone);
+}
+.toast-icon svg { width: 18px; height: 18px; }
+.toast-text { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: opacity 0.2s; transform: translate(-50%, 0); }
+  .banner { animation: none; }
 }
 @keyframes bannerIn {
   from { opacity: 0; transform: translateY(-10px) scale(0.98); }
@@ -750,18 +845,6 @@ body.no-sort .drag-handle { display: none; }
 
 @media (max-width: 480px) {
   .add-options { flex-direction: column; align-items: flex-start; }
-}
-
-/* ---------- Update notice ---------- */
-.banner-actions { display: flex; gap: 8px; flex: none; align-items: center; }
-.banner.update { background: var(--accent-soft); border-color: transparent; }
-.banner-link {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 10px;
-  padding: 7px 14px;
-  font-weight: 700;
-  text-decoration: none;
 }
 
 /* ---------- Confirm card (restore) ---------- */

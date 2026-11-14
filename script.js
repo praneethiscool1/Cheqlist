@@ -431,7 +431,7 @@
     } catch (e) {
       if (!saveWarningShown) {
         saveWarningShown = true;
-        addBanner('Your browser blocked saving, so tasks will be lost when you close this page.', 'warn');
+        addBanner({ tone: 'error', key: 'storage', title: 'Tasks are not being saved', text: 'Your browser blocked saving, so tasks will be lost when you close this page.' });
       }
       return false;
     }
@@ -443,18 +443,142 @@
     return true;
   }
 
-  // ---------- Banners (in-app messages) ----------
-  function addBanner(message, kind) {
-    var box = el('div', 'banner' + (kind ? ' ' + kind : ''));
-    var span = el('span');
+  // ---------- In-app messages ----------
+  // Two kinds. A BANNER stays at the top until it is dismissed (overdue tasks, the daily notices, problems, the
+  // update, the notification help). A TOAST is a short message about something you just did (a date that is not
+  // allowed, a reminder that was removed): it appears at the bottom of the screen, where you are looking, and fades.
+  var ICONS = {
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+    bell: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    bellOff: '<path d="M6 16v-5a6 6 0 0 1 .8-3M9.5 4.7A6 6 0 0 1 18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>',
+    download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19.5h14"/>',
+    close: '<path d="M7 7l10 10M17 7L7 17"/>'
+  };
+  function icon(name) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = ICONS[name] || ICONS.alert;
+    return svg;
+  }
+
+  var MAX_VISIBLE_BANNERS = 3;
+  var bannersExpanded = false;
+
+  function bannerList() {
+    return Array.prototype.filter.call(remindersEl.children, function (n) { return n.classList.contains('banner'); });
+  }
+
+  // Keeps the stack tidy: at most three show, the rest fold behind "Show N more", and "Clear all" appears
+  // when there is more than one.
+  function tidyBanners() {
+    var oldBar = remindersEl.querySelector('.banner-bar');
+    if (oldBar) oldBar.remove();
+    var list = bannerList();
+    if (list.length <= MAX_VISIBLE_BANNERS) bannersExpanded = false;
+    list.forEach(function (b, i) { b.hidden = !bannersExpanded && i >= MAX_VISIBLE_BANNERS; });
+    if (list.length < 2) return;
+    var bar = el('div', 'banner-bar');
+    if (list.length > MAX_VISIBLE_BANNERS) {
+      var more = el('button', 'banner-more');
+      more.type = 'button';
+      more.textContent = bannersExpanded ? 'Show less' : 'Show ' + (list.length - MAX_VISIBLE_BANNERS) + ' more';
+      more.setAttribute('aria-expanded', bannersExpanded ? 'true' : 'false');
+      more.addEventListener('click', function () { bannersExpanded = !bannersExpanded; tidyBanners(); });
+      bar.appendChild(more);
+    }
+    var clear = el('button', 'banner-clear');
+    clear.type = 'button';
+    clear.textContent = 'Clear all';
+    clear.addEventListener('click', function () {
+      bannerList().forEach(function (b) { b.remove(); });
+      bannersExpanded = false;
+      tidyBanners();
+    });
+    bar.appendChild(clear);
+    remindersEl.appendChild(bar);
+  }
+
+  function dropBanner(box) {
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+    tidyBanners();
+  }
+
+  // opts: { tone: 'overdue' | 'info' | 'warn' | 'error' | 'update', title, text, icon, key, first, dismissible (default true),
+  //         actions: [{ label, primary, node }] }. A message with the same key replaces the earlier copy.
+  function addBanner(opts) {
+    var old = null;
+    bannerList().forEach(function (b) { if (opts.key && b.dataset.key === opts.key) old = b; });
+    if (old) old.remove();
+    var tone = opts.tone || 'info';
+    var box = el('div', 'banner tone-' + tone);
+    if (opts.key) box.dataset.key = opts.key;
+    if (opts.id) box.id = opts.id;
+    var badge = el('span', 'banner-icon');
+    badge.appendChild(icon(opts.icon || (tone === 'info' ? 'bell' : tone === 'update' ? 'download' : 'alert')));
+    var body = el('div', 'banner-body');
+    var title = el('strong', 'banner-title');
+    title.textContent = opts.title;
+    body.appendChild(title);
+    var text = el('span', 'banner-text');
+    text.textContent = opts.text || '';
+    if (opts.text) body.appendChild(text);
+    box.appendChild(badge);
+    box.appendChild(body);
+    if (opts.dismissible !== false) {
+      var x = el('button', 'banner-x');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Dismiss');
+      x.appendChild(icon('close'));
+      x.addEventListener('click', function () { dropBanner(box); });
+      box.appendChild(x);
+    }
+    if (opts.actions && opts.actions.length) {
+      var row = el('span', 'banner-actions');
+      opts.actions.forEach(function (a) { row.appendChild(a); });
+      box.appendChild(row);
+    }
+    if (opts.first) remindersEl.insertBefore(box, remindersEl.firstChild);
+    else remindersEl.appendChild(box);
+    tidyBanners();
+    return box;
+  }
+
+  function bannerButton(label, primary, onClick) {
+    var b = el('button', primary ? 'banner-btn is-primary' : 'banner-btn');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  var toastEl = null, toastTimer = null;
+  function hideToast() { if (toastEl) toastEl.classList.remove('is-in'); }
+  function toast(message, tone) {
+    if (!toastEl) {
+      toastEl = el('div', 'toast');
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      toastEl.addEventListener('click', hideToast);
+      document.body.appendChild(toastEl);
+    }
+    clearTimeout(toastTimer);
+    toastEl.className = 'toast tone-' + (tone || 'warn');
+    toastEl.textContent = '';
+    var badge = el('span', 'toast-icon');
+    badge.appendChild(icon('alert'));
+    var span = el('span', 'toast-text');
     span.textContent = message;
-    var dismiss = el('button');
-    dismiss.type = 'button';
-    dismiss.textContent = 'Dismiss';
-    dismiss.addEventListener('click', function () { box.remove(); });
-    box.appendChild(span);
-    box.appendChild(dismiss);
-    remindersEl.appendChild(box);
+    toastEl.appendChild(badge);
+    toastEl.appendChild(span);
+    void toastEl.offsetWidth; // restart the entrance animation when a new message replaces an old one
+    toastEl.classList.add('is-in');
+    toastTimer = setTimeout(hideToast, 4500);
   }
 
   // ---------- Priority color picker ----------
@@ -931,7 +1055,7 @@
       onChange: function (v) {
         var r = parseReminderInput(draft.date, v);
         if (r === null) { renderDraftControls(); return; }
-        if (r && reminderMs(r) <= Date.now()) { addBanner(PAST_MESSAGE, 'warn'); renderDraftControls(); return; }
+        if (r && reminderMs(r) <= Date.now()) { toast(PAST_MESSAGE); renderDraftControls(); return; }
         draft.reminder = r;
         renderDraftControls();
       },
@@ -945,11 +1069,11 @@
   }
 
   function setDraftDate(date) {
-    if (isPastDate(date)) { addBanner(PAST_DATE_MESSAGE, 'warn'); renderDraftControls(); return; }
+    if (isPastDate(date)) { toast(PAST_DATE_MESSAGE); renderDraftControls(); return; }
     draft.date = date;
     if (date && draft.reminder) {
       var shifted = shiftReminder(draft.reminder, date);
-      if (!shifted) addBanner('The reminder was removed because that time has already passed on the chosen date.', 'warn');
+      if (!shifted) toast('The reminder was removed because that time has already passed on the chosen date.');
       draft.reminder = shifted;
     }
     renderDraftControls();
@@ -964,7 +1088,7 @@
     }
 
     if (isPastDate(draft.date)) { // the day changed while the form was open
-      addBanner(PAST_DATE_MESSAGE, 'warn');
+      toast(PAST_DATE_MESSAGE);
       draft.date = '';
       draft.reminder = '';
       renderDraftControls();
@@ -973,7 +1097,7 @@
     var reminder = draft.reminder;
     if (reminder && reminderMs(reminder) <= Date.now()) {
       reminder = '';
-      addBanner(PAST_MESSAGE, 'warn');
+      toast(PAST_MESSAGE);
     }
 
     var undated = draft.date === '';
@@ -1010,7 +1134,7 @@
   function changeTaskDate(task, value) {
     var date = isDateString(value) ? value : '';
     if (date === task.date) { renderAll(); return; }
-    if (isPastDate(date)) { addBanner(PAST_DATE_MESSAGE, 'warn'); renderAll(); return; }
+    if (isPastDate(date)) { toast(PAST_DATE_MESSAGE); renderAll(); return; }
 
     task.date = date;
     task.notified = false; // a new date is a new deadline
@@ -1019,7 +1143,7 @@
       task.order = topOrder(date, task); // top of its new group; other tasks keep their order
       if (task.reminder) {
         var shifted = shiftReminder(task.reminder, date);
-        if (!shifted) addBanner('The reminder for "' + task.text + '" was removed because that time has already passed on the new date.', 'warn');
+        if (!shifted) toast('The reminder for "' + firstLine(task.text, 40) + '" was removed because that time has already passed on the new date.');
         task.reminder = shifted;
         task.notified = false;
       }
@@ -1035,7 +1159,7 @@
     var r = parseReminderInput(task.date, value);
     if (r === null) { renderAll(); return; }
     if (r && reminderMs(r) <= Date.now()) {
-      addBanner(PAST_MESSAGE, 'warn');
+      toast(PAST_MESSAGE);
       renderAll(); // puts the old value back
       return;
     }
@@ -1424,6 +1548,7 @@
     var now = Date.now();
     var changed = false;
     var missed = [];
+    var fresh = [];
 
     tasks.forEach(function (task) {
       if (task.notified) return;
@@ -1443,9 +1568,14 @@
       }
       task.notified = true;
       saveTasks(); // mark as shown before showing, so nothing can show it twice
-      if (now - due <= ON_TIME_WINDOW_MS) fireOverdue(task);
+      if (now - due <= ON_TIME_WINDOW_MS) fresh.push(task);
       else missed.push(task);
     });
+
+    // Three or more at once (for example at midnight) become one combined message instead of a pile.
+    var grouped = fresh.length >= 3;
+    fresh.forEach(function (task) { fireOverdue(task, grouped); });
+    if (grouped) missed = missed.concat(fresh);
 
     if (changed) saveTasks();
     showMissedOverdue(missed);
@@ -1479,7 +1609,7 @@
     todo.forEach(function (x) { shown.push(x.key); });
     try { localStorage.setItem(DIGEST_SHOWN_KEY, JSON.stringify(shown.slice(-30))); } catch (e) { /* ignore */ }
     todo.forEach(function (x) {
-      addBanner(x.info.title + ': ' + x.info.body);
+      addBanner({ tone: 'info', icon: 'bell', key: 'digest-' + x.key, title: x.info.title, text: x.info.body });
       showSystemNotification(x.info.title, x.info.body, 'digest-' + x.key).catch(function () { /* the banner already showed it */ });
     });
   }
@@ -1497,9 +1627,9 @@
     return true;
   }
 
-  function fireOverdue(task) {
+  function fireOverdue(task, noBanner) {
     // 1) In-app message: always works while the app is open.
-    addBanner('Overdue: ' + task.text + ' (was due ' + deadlineLabel(task) + ')', 'warn');
+    if (!noBanner) addBanner({ tone: 'overdue', key: 'overdue-' + task.id, title: 'Overdue', text: firstLine(task.text, 80) + ' \u00b7 was due ' + deadlineLabel(task) });
 
     // 2) System notification on the web, if permission was granted and notifications are on. Delivery is not guaranteed.
     //    (The Android app does not need this: the phone's own alarm shows the notification.)
@@ -1518,11 +1648,11 @@
   function showMissedOverdue(missed) {
     if (!missed.length) return;
     if (missed.length === 1) {
-      addBanner('Overdue: ' + missed[0].text + ' (was due ' + deadlineLabel(missed[0]) + ')', 'warn');
+      addBanner({ tone: 'overdue', key: 'overdue-' + missed[0].id, title: 'Overdue', text: firstLine(missed[0].text, 80) + ' \u00b7 was due ' + deadlineLabel(missed[0]) });
       return;
     }
     var names = missed.slice(0, 3).map(function (t) { return '"' + firstLine(t.text, 30) + '"'; }).join(', ');
-    addBanner(missed.length + ' tasks are overdue: ' + names + (missed.length > 3 ? ' and ' + (missed.length - 3) + ' more' : '') + '.', 'warn');
+    addBanner({ tone: 'overdue', key: 'overdue-group', title: missed.length + ' tasks are overdue', text: names + (missed.length > 3 ? ' and ' + (missed.length - 3) + ' more' : '') });
   }
 
   setInterval(checkReminders, CHECK_EVERY_MS);
@@ -1802,39 +1932,31 @@
   var waitingForSettings = false;
 
   function removeBlockedBanner() {
-    var old = document.getElementById('notify-help');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
+    dropBanner(document.getElementById('notify-help'));
   }
 
   function showBlockedBanner() {
-    removeBlockedBanner();
-    var box = el('div', 'banner warn');
-    box.id = 'notify-help';
-    var span = el('span');
-    var actions = el('span', 'banner-actions');
+    var actions = [];
+    var text;
+    var box;
     if (isNativeApp && AppSettings) {
-      span.textContent = 'Notifications are turned off for Cheqlist in your phone settings. Tap Open settings, switch Notifications on, then come back.';
-      var open = el('button');
-      open.type = 'button';
-      open.textContent = 'Open settings';
-      open.addEventListener('click', function () {
+      text = 'Turn them on in your phone settings: tap Open settings, switch Notifications on, then come back.';
+      actions.push(bannerButton('Open settings', true, function () {
         waitingForSettings = true;
-        var failed = function () { waitingForSettings = false; span.textContent = MANUAL_SETTINGS_TEXT; open.remove(); };
+        var failed = function () {
+          waitingForSettings = false;
+          var t = box.querySelector('.banner-text');
+          if (t) t.textContent = MANUAL_SETTINGS_TEXT;
+          var row = box.querySelector('.banner-actions');
+          if (row) row.remove();
+        };
         try { AppSettings.openNotificationSettings().catch(failed); } catch (e) { failed(); }
-      });
-      actions.appendChild(open);
+      }));
     } else {
-      span.textContent = isNativeApp ? MANUAL_SETTINGS_TEXT
-        : 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then reload.';
+      text = isNativeApp ? MANUAL_SETTINGS_TEXT
+        : 'They are blocked for this site. Allow them in your browser\u2019s site settings, then reload.';
     }
-    var dismiss = el('button');
-    dismiss.type = 'button';
-    dismiss.textContent = 'Dismiss';
-    dismiss.addEventListener('click', function () { box.remove(); });
-    actions.appendChild(dismiss);
-    box.appendChild(span);
-    box.appendChild(actions);
-    remindersEl.appendChild(box);
+    box = addBanner({ tone: 'warn', icon: 'bellOff', id: 'notify-help', key: 'notify-help', first: true, title: 'Notifications are off', text: text, actions: actions });
   }
 
   // Back from the phone's settings screen: if notifications were switched on there, switch the bell on too.
@@ -1864,7 +1986,7 @@
         if (!turnOff && isNativeApp) askExactAlarms();
         return notifyChanged();
       }
-      if (p === 'unsupported') { addBanner('Notifications are not available in this browser. Alerts still appear inside the app.', 'warn'); return refreshNotifyStatus(); }
+      if (p === 'unsupported') { toast('Notifications are not available in this browser. Alerts still appear inside the app.', 'info'); return refreshNotifyStatus(); }
       // Not asked yet, or denied before: always ask again. If the phone has stopped showing its permission box
       // (it only allows that a couple of times), the answer comes back "denied" at once and we explain where to turn it on.
       return requestNotificationPermission();
@@ -2078,26 +2200,19 @@
 
   function showUpdateBanner(info) {
     showUpdateDetails(info);
-    var old = document.getElementById('update-banner');
-    if (old) old.remove();
-    var box = el('div', 'banner update');
-    box.id = 'update-banner';
-    var span = el('span');
-    span.textContent = 'A new version of Cheqlist is available. Download it, open the file and tap Install: your tasks stay.';
-    var actions = el('span', 'banner-actions');
-    var link = el('a', 'banner-link');
+    dropBanner(document.getElementById('update-banner'));
+    var link = el('a', 'banner-btn is-primary banner-link');
     link.href = info.url;
     link.textContent = 'Download';
     link.addEventListener('click', function (e) { e.preventDefault(); startUpdateDownload(link); });
-    var later = el('button');
-    later.type = 'button';
-    later.textContent = 'Later';
-    later.addEventListener('click', function () { box.remove(); });
-    actions.appendChild(link);
-    actions.appendChild(later);
-    box.appendChild(span);
-    box.appendChild(actions);
-    remindersEl.insertBefore(box, remindersEl.firstChild);
+    var box;
+    var later = bannerButton('Later', false, function () { dropBanner(box); });
+    box = addBanner({
+      tone: 'update', id: 'update-banner', key: 'update', first: true, dismissible: false,
+      title: 'Update available',
+      text: 'Download it, open the file and tap Install. Your tasks stay.',
+      actions: [link, later]
+    });
   }
 
   var updateMsg = document.getElementById('update-msg');
