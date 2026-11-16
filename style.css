@@ -1265,3 +1265,7 @@ input, textarea, [contenteditable="true"] {
 .widget-box { margin: 22px 0 14px; }
 .widget-box .btn-primary { width: 100%; }
 .widget-box .backup-msg { margin: 10px 0 0; }
+
+/* A pill that needs something else first (a reminder needs a date): dimmed, and tapping it explains why */
+.pill.is-locked { opacity: 0.55; }
+.pill.is-locked:active { transform: none; }

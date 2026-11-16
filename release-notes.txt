@@ -1,4 +1,4 @@
-- In-app messages redesigned: each has an icon and a clear title, in a colour that matches its type (red for overdue, blue for updates and notices, amber for notification help).
-- Short messages (like "You can only pick today or a later date") now appear as a small card at the bottom and fade by themselves.
-- Many messages no longer pile up: three show at a time, with "Show more" and "Clear all". Several tasks going overdue together become one message.
-- Messages have a small close button, and their buttons sit under the text so the text is easy to read.
+- Tasks now sit in each day's list in a default order: tasks with a reminder time first (nearest time at the top), then red, yellow, green and no colour.
+- Changing the colour or the time of an existing task moves it to its place in that order.
+- Drag tasks into any order you like: once you arrange a day yourself, nothing in that day is moved automatically any more.
+- A reminder now needs a date: "Add reminder" is dimmed until you pick a date, and removing the date removes the reminder.

@@ -363,6 +363,59 @@
     return min === null ? 0 : min - 1;
   }
 
+  // Default order inside a day (or an "Anytime" list):
+  //   1. tasks that have a reminder time come first, the nearest time at the top;
+  //   2. then the colours: red, yellow, green, no colour (this also orders tasks with the same time).
+  // It only decides where a task is PLACED when it is added, moved to another day, recoloured or given a new
+  // time. The moment you drag a task in a list the list no longer matches the default, and from then on
+  // nothing in that list is moved automatically: new tasks simply go to its top.
+  var PRIORITY_RANK = { red: 0, yellow: 1, green: 2 };
+  function priorityRank(task) {
+    return task.color && PRIORITY_RANK.hasOwnProperty(task.color) ? PRIORITY_RANK[task.color] : 3;
+  }
+  function defaultCompare(a, b) {
+    if (a.reminder && !b.reminder) return -1;
+    if (!a.reminder && b.reminder) return 1;
+    if (a.reminder && b.reminder && a.reminder !== b.reminder) return a.reminder < b.reminder ? -1 : 1;
+    return priorityRank(a) - priorityRank(b);
+  }
+  function isDefaultOrder(list) {
+    for (var i = 1; i < list.length; i++) {
+      if (defaultCompare(list[i - 1], list[i]) > 0) return false;
+    }
+    return true;
+  }
+  // The tasks that share a list with this one (a day, or one "Anytime" list), in their shown order.
+  function listmates(task, includeSelf) {
+    var keys = datedKeys();
+    var seg = task.date === '' ? segmentIndex(task, keys) : -1;
+    return tasks.filter(function (t) {
+      if (t === task) return !!includeSelf;
+      return task.date ? t.date === task.date : (t.date === '' && segmentIndex(t, keys) === seg);
+    }).sort(byOrder);
+  }
+
+  // mode 'place' (a new task, or one moved to another day): by the default order, or to the top of a list you
+  //   have arranged yourself. mode 'adjust' (its colour or time changed): re-placed only if the list was still in the
+  //   default order before the change (wasAuto, worked out by the caller before changing anything).
+  // Returns true if the task's position changed.
+  function placeByPriority(task, mode, wasAuto) {
+    var others = listmates(task, false);
+    var beforeIndex = listmates(task, true).indexOf(task);
+    var auto = typeof wasAuto === 'boolean' ? wasAuto : isDefaultOrder(others);
+    if (!auto && mode === 'adjust') return false;
+    var at = 0;
+    if (auto) {
+      at = others.length;
+      for (var i = 0; i < others.length; i++) {
+        if (defaultCompare(others[i], task) >= 0) { at = i; break; }
+      }
+    }
+    others.splice(at, 0, task);
+    others.forEach(function (t, i) { t.order = i; });
+    return beforeIndex !== at;
+  }
+
   // ---------- Saving and loading ----------
   // Turns saved or imported data into clean task objects. Older versions of the data
   // (no date, no order, no description, ...) are upgraded here without losing anything.
@@ -919,8 +972,10 @@
   // so tapping the pill opens the phone's own picker. An optional x button clears the value.
   function makePill(o) {
     var wrap = el('span', 'pill-wrap');
-    var pill = el('span', 'pill kind-' + o.inputType + (o.set ? ' is-set' : '') + (o.overdue ? ' is-overdue' : ''));
+    var locked = !!o.locked && !o.set; // locked: it needs something else first (a reminder needs a date)
+    var pill = el('span', 'pill kind-' + o.inputType + (o.set ? ' is-set' : '') + (o.overdue ? ' is-overdue' : '') + (locked ? ' is-locked' : ''));
     pill.setAttribute('role', 'button');
+    if (locked) pill.setAttribute('aria-disabled', 'true');
     pill.tabIndex = 0;
     pill.setAttribute('aria-label', o.label);
     var text = el('span', 'pill-text');
@@ -934,6 +989,7 @@
     input.setAttribute('aria-hidden', 'true');
     input.addEventListener('change', function () { o.onChange(input.value); });
     function openPicker() {
+      if (locked) { toast(o.locked); return; }
       picker.open({
         kind: o.inputType,
         title: o.sheetTitle,
@@ -1001,6 +1057,8 @@
   }
   var PAST_MESSAGE = 'That time has already passed. Pick a time that is still ahead.';
   var PAST_DATE_MESSAGE = 'You can only pick today or a later date.';
+  var NEEDS_DATE_MESSAGE = 'Pick a date first. A reminder needs a date.';
+  var REMINDER_REMOVED_NO_DATE = 'The reminder was removed because a reminder needs a date.';
   function isPastDate(date) { return !!date && date < todayString(); }
   function minDate() { return todayString(); }
   // Reminder inputs: with a task date, only a time (and for today only a time still ahead);
@@ -1048,11 +1106,13 @@
       inputType: 'time',
       inputValue: draft.reminder ? timePart(draft.reminder) : '',
       label: 'Reminder time (optional)',
+      locked: draft.date ? '' : NEEDS_DATE_MESSAGE,
       sheetTitle: 'Reminder time',
       sub: function () { return reminderSub(draft.date); },
       clearLabel: 'Remove reminder',
       min: function () { return minTimeFor(draft.date); },
       onChange: function (v) {
+        if (v && !draft.date) { toast(NEEDS_DATE_MESSAGE); renderDraftControls(); return; }
         var r = parseReminderInput(draft.date, v);
         if (r === null) { renderDraftControls(); return; }
         if (r && reminderMs(r) <= Date.now()) { toast(PAST_MESSAGE); renderDraftControls(); return; }
@@ -1071,6 +1131,10 @@
   function setDraftDate(date) {
     if (isPastDate(date)) { toast(PAST_DATE_MESSAGE); renderDraftControls(); return; }
     draft.date = date;
+    if (!date && draft.reminder) {
+      draft.reminder = '';
+      toast(REMINDER_REMOVED_NO_DATE);
+    }
     if (date && draft.reminder) {
       var shifted = shiftReminder(draft.reminder, date);
       if (!shifted) toast('The reminder was removed because that time has already passed on the chosen date.');
@@ -1116,6 +1180,7 @@
     };
 
     tasks.unshift(task);
+    placeByPriority(task, 'place');
     justAddedId = task.id;
     saveTasks();
 
@@ -1140,22 +1205,27 @@
     task.notified = false; // a new date is a new deadline
     if (date) {
       task.slot = '';
-      task.order = topOrder(date, task); // top of its new group; other tasks keep their order
       if (task.reminder) {
         var shifted = shiftReminder(task.reminder, date);
         if (!shifted) toast('The reminder for "' + firstLine(task.text, 40) + '" was removed because that time has already passed on the new date.');
         task.reminder = shifted;
         task.notified = false;
       }
+      placeByPriority(task, 'place'); // by the default order inside its new day; other tasks keep their order
     } else {
-      task.slot = '^';                    // an undated task goes to the very top
-      task.order = topOrderFloating(0, task);
+      if (task.reminder) {
+        task.reminder = ''; // a reminder needs a date
+        toast(REMINDER_REMOVED_NO_DATE);
+      }
+      task.slot = '^';                    // an undated task goes to the very top list
+      placeByPriority(task, 'place');
     }
     saveTasks();
     renderAll();
   }
 
   function changeTaskReminder(task, value) {
+    if (value && !task.date && !task.reminder) { toast(NEEDS_DATE_MESSAGE); renderAll(); return; }
     var r = parseReminderInput(task.date, value);
     if (r === null) { renderAll(); return; }
     if (r && reminderMs(r) <= Date.now()) {
@@ -1163,8 +1233,10 @@
       renderAll(); // puts the old value back
       return;
     }
+    var wasAuto = isDefaultOrder(listmates(task, true));
     task.reminder = r;
     task.notified = false; // a changed reminder is a new reminder; the old time no longer applies
+    placeByPriority(task, 'adjust', wasAuto);
     saveTasks();
     renderAll();
     checkReminders();
@@ -1225,9 +1297,11 @@
 
     var meta = el('div', 'meta');
     var picker = makeColorPicker(task.color, function (color) {
+      var wasAuto = isDefaultOrder(listmates(task, true));
       task.color = color;
+      var moved = placeByPriority(task, 'adjust', wasAuto);
       saveTasks();
-      paintRow();
+      if (moved) renderAll(); else paintRow();
     });
 
     var datePill = makePill({
@@ -1253,6 +1327,7 @@
       inputType: 'time',
       inputValue: task.reminder ? timePart(task.reminder) : '',
       label: 'Reminder time (optional)',
+      locked: task.date ? '' : NEEDS_DATE_MESSAGE,
       clearLabel: 'Remove reminder',
       onChange: function (v) { changeTaskReminder(task, v); },
       onClear: function () {
