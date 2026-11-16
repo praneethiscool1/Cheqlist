@@ -2,3 +2,4 @@
 - Changing the colour or the time of an existing task moves it to its place in that order.
 - Drag tasks into any order you like: once you arrange a day yourself, nothing in that day is moved automatically any more.
 - A reminder now needs a date: "Add reminder" is dimmed until you pick a date, and removing the date removes the reminder.
+- The update check now says what actually went wrong (for example when GitHub is limiting your network) and retries by itself.

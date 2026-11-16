@@ -2306,8 +2306,9 @@
     lastUpdateCheck = Date.now();
     setUpdateMessage('Checking for updates\u2026', false);
     fetch('https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (r) { if (!r.ok) { var err = new Error('HTTP ' + r.status); err.status = r.status; throw err; } return r.json(); })
       .then(function (data) {
+        updateRetries = 0;
         var info = updateInfoFromRelease(data);
         if (!info) { setUpdateMessage('Could not read the latest release.', true); return; }
         if (info.build <= currentBuild) {
@@ -2318,7 +2319,25 @@
         showUpdateBanner(info);
         setUpdateMessage('A newer version is available.', false);
       })
-      .catch(function () { setUpdateMessage('Could not check for updates (no internet?).', true); });
+      .catch(function (e) {
+        setUpdateMessage(describeUpdateError(e), true);
+        // Try again by itself a little later (30 s, then 2 min), without any button.
+        if (!(updateRetries >= 2)) {
+          var wait = !updateRetries ? 30000 : 120000;
+          updateRetries = (updateRetries || 0) + 1;
+          setTimeout(checkForUpdate, wait);
+        }
+      });
+  }
+
+  var updateRetries = 0;
+  // Says what really went wrong, so a limit on GitHub's side is not mistaken for a missing connection.
+  function describeUpdateError(e) {
+    var s = e && e.status;
+    if (s === 403 || s === 429) return 'GitHub is limiting update checks from your network right now (HTTP ' + s + '). The app will try again by itself.';
+    if (s === 404) return 'GitHub says there is no release to check (HTTP 404).';
+    if (s) return 'GitHub answered with an error (HTTP ' + s + '). The app will try again by itself.';
+    return 'Could not reach GitHub to check for updates (' + errText(e) + '). The app will try again by itself.';
   }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && Date.now() - lastUpdateCheck > RESUME_CHECK_MS) checkForUpdate();
