@@ -1,7 +1,61 @@
+<div align="center">
+
+<img src="icon-192.png" alt="Cheqlist logo" width="96" height="96">
+
 # Cheqlist
 
-A simple daily checklist: dated task groups, optional descriptions and reminders, manual priority colours,
-light and dark themes. It runs as a web app (GitHub Pages) and as an Android app that can remind you
-even when it is closed.
+**A calm daily checklist that reminds you, even when the app is closed.**
 
-See ANDROID-BUILD.md for how the Android app is built and updated.
+[![Build Android app](https://github.com/praneethiscool1/Cheqlist/actions/workflows/build-android.yml/badge.svg)](https://github.com/praneethiscool1/Cheqlist/actions)
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-1fb874)
+![No tracking](https://img.shields.io/badge/data-stays%20on%20your%20phone-5b6cff)
+
+</div>
+
+---
+
+## What it does
+
+| | |
+|---|---|
+| **Days, not endless lists** | Tasks are grouped by date, so today is always on top and tomorrow is ready. |
+| **Smart order** | Tasks with a deadline come first (nearest first), then red, yellow, green, and no colour. Drag any task to arrange a day your own way. |
+| **Reminders that work** | Pick a date and a time with the roller picker. Overdue tasks are flagged, and a notice arrives the evening before and the morning of a due day. |
+| **Home-screen widget** | An optional widget shows today's tasks, ticked or not, and can be added from inside the app. |
+| **Light and dark** | Follows your phone's theme. |
+| **Private by design** | No account and no servers. Everything is saved on your device, with copy and restore backup built in. |
+| **Self-updating** | The Android app checks GitHub for new versions and offers a one-tap download. |
+
+## Install
+
+**Android:** open the [latest release](https://github.com/praneethiscool1/Cheqlist/releases/latest), download `cheqlist.apk`, and tap Install. Later versions install over the top and keep your tasks.
+
+**Web:** open the GitHub Pages site and use *Add to Home Screen*. Reminders in the web version only fire while the page is open. The Android app is the one that reminds you when closed.
+
+## How it is built
+
+Plain HTML, CSS and JavaScript, with no framework and no build step for the web app. The Android app wraps the same code with [Capacitor](https://capacitorjs.com), plus a small native plugin for notification settings, update links and the widget.
+
+```
+index.html · style.css · script.js     the whole app
+sw.js · manifest.webmanifest           offline and installable web app
+scripts/build-android.js               prepares the Android project
+android-widget/ · android-res/         home-screen widget (Java and resources)
+.github/workflows/                     builds and publishes the APK
+release-notes.txt                      what's new, shown in the app
+```
+
+## Releasing
+
+Every push to `main` builds the APK on GitHub Actions and publishes it as release `android-v<run number>`. Installed apps read that release to find updates. The repository must stay **public** for the app to see releases without signing in. Signing keys live in GitHub Secrets and are never committed. See [ANDROID-BUILD.md](ANDROID-BUILD.md) for the full details.
+
+## Honest limits
+
+- Reminders on Android depend on the phone allowing notifications and exact alarms. Some brands stop apps aggressively, so battery optimisation may need to be turned off for Cheqlist.
+- Data lives only on your device. Use *Backup and restore* before changing phones.
+
+---
+
+<div align="center">
+Made by <a href="https://github.com/praneethiscool1">Praneeth</a>, because every checklist app was either too busy or too empty.
+</div>

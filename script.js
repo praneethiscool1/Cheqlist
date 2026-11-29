@@ -2263,7 +2263,7 @@
       .then(function (data) {
         var info = updateInfoFromRelease(data);
         if (!info) throw new Error('no release');
-        if (info.build <= currentBuild) { setUpdateMessage('You already have the latest version.', false); done(); return; }
+        if (info.build <= currentBuild) { setUpdateMessage('Updates checked. You already have the latest version.', false); done(); return; }
         latestKnown = info;
         go(info);
       })
@@ -2294,7 +2294,8 @@
   function setUpdateMessage(text, isError) {
     if (!updateMsg) return;
     updateMsg.textContent = text;
-    updateMsg.classList.toggle('is-error', !!isError);
+    updateMsg.classList.toggle('is-error', isError === true);
+    updateMsg.classList.toggle('is-note', isError === 'note');
     updateMsg.classList.toggle('is-ok', !!text && !isError);
   }
 
@@ -2312,7 +2313,7 @@
         var info = updateInfoFromRelease(data);
         if (!info) { setUpdateMessage('Could not read the latest release.', true); return; }
         if (info.build <= currentBuild) {
-          setUpdateMessage('You have the latest version' + (window.APP_VERSION ? ' (' + window.APP_VERSION + ')' : '') + '.', false);
+          setUpdateMessage('Updates checked. You have the latest version' + (window.APP_VERSION ? ' (' + window.APP_VERSION + ')' : '') + '.', false);
           return;
         }
         latestKnown = info;
@@ -2320,7 +2321,9 @@
         setUpdateMessage('A newer version is available.', false);
       })
       .catch(function (e) {
-        setUpdateMessage(describeUpdateError(e), true);
+        var missing = e && e.status === 404;
+        setUpdateMessage(describeUpdateError(e), missing ? 'note' : true);
+        if (missing) return; // a missing release will not appear by retrying
         // Try again by itself a little later (30 s, then 2 min), without any button.
         if (!(updateRetries >= 2)) {
           var wait = !updateRetries ? 30000 : 120000;
@@ -2335,7 +2338,7 @@
   function describeUpdateError(e) {
     var s = e && e.status;
     if (s === 403 || s === 429) return 'GitHub is limiting update checks from your network right now (HTTP ' + s + '). The app will try again by itself.';
-    if (s === 404) return 'GitHub says there is no release to check (HTTP 404).';
+    if (s === 404) return 'No published release found, so there is nothing to check yet. If the GitHub repository is private, make it public so the app can see releases (HTTP 404).';
     if (s) return 'GitHub answered with an error (HTTP ' + s + '). The app will try again by itself.';
     return 'Could not reach GitHub to check for updates (' + errText(e) + '). The app will try again by itself.';
   }
