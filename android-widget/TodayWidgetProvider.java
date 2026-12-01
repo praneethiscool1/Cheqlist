@@ -17,6 +17,9 @@ import java.util.Locale;
 /** Home-screen widget: today's tasks, ticked and not ticked. The app hands it the task list; it only displays it. */
 public class TodayWidgetProvider extends AppWidgetProvider {
 
+    public static final String ACTION_TOGGLE = "cheqlist.widget.TOGGLE";
+    public static final String EXTRA_TASK_ID = "taskId";
+
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
@@ -29,6 +32,14 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         String action = intent == null ? null : intent.getAction();
+        // A tap on a task: tick or untick it right here; the app picks the change up when it next opens.
+        if (ACTION_TOGGLE.equals(action)) {
+            String id = intent.getStringExtra(EXTRA_TASK_ID);
+            if (id != null && id.length() > 0 && id.length() < 100 && TodayWidgetService.toggle(context, id)) {
+                refreshAll(context);
+            }
+            return;
+        }
         // A new day (or a changed clock / time zone): show the new day's tasks.
         if (Intent.ACTION_DATE_CHANGED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
@@ -70,8 +81,13 @@ public class TodayWidgetProvider extends AppWidgetProvider {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             views.setOnClickPendingIntent(R.id.widget_header, pending);
             views.setOnClickPendingIntent(R.id.widget_empty, pending);
-            views.setPendingIntentTemplate(R.id.widget_list, pending);
         }
+        // Rows: a tap ticks the task. The template must be mutable so each row can add its task id (explicit target, so it stays safe).
+        Intent toggle = new Intent(context, TodayWidgetProvider.class);
+        toggle.setAction(ACTION_TOGGLE);
+        int mutable = android.os.Build.VERSION.SDK_INT >= 31 ? 0x02000000 : 0; // PendingIntent.FLAG_MUTABLE
+        PendingIntent template = PendingIntent.getBroadcast(context, 1, toggle, PendingIntent.FLAG_UPDATE_CURRENT | mutable);
+        views.setPendingIntentTemplate(R.id.widget_list, template);
         manager.updateAppWidget(id, views);
     }
 }
