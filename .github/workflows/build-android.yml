@@ -8,6 +8,7 @@
 #   ANDROID_KEYSTORE_PASSWORD
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
+# The app's Updates section tells you when a build used the shared key. See ANDROID-BUILD.md for switching.
 # Never change the signing key after you start using the app: Android refuses to update an app signed
 # with a different key, and the only way forward would be to uninstall (export a backup first).
 name: Build Android app
@@ -44,6 +45,12 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Check for your own signing key
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then echo "SIGNING_MODE=own" >> "$GITHUB_ENV"; else echo "SIGNING_MODE=shared" >> "$GITHUB_ENV"; fi
 
       - name: Prepare Android project
         env:
