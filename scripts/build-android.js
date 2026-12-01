@@ -60,6 +60,7 @@ fs.copyFileSync(capRuntime, path.join(www, 'capacitor.js'));
 var buildNumber = parseInt(process.env.VERSION_CODE || '1', 10) || 1;
 write(path.join(www, 'build-info.js'),
   'window.APP_BUILD = ' + buildNumber + ';\nwindow.APP_BUILT_AT = ' + JSON.stringify(new Date().toISOString()) + ';\nwindow.APP_VERSION = ' + JSON.stringify(process.env.VERSION_NAME || '1.0') + ';\n' +
+  'window.APP_SIGNING = ' + JSON.stringify(process.env.SIGNING_MODE || '') + ';\n' +
   'window.APP_NOTES = ' + JSON.stringify(fs.existsSync(path.join(root, 'release-notes.txt')) ? read(path.join(root, 'release-notes.txt')) : '') + ';\n');
 
 var html = read(path.join(www, 'index.html'));
@@ -82,104 +83,14 @@ var manifest = read(manifestPath);
 if (manifest.indexOf('USE_EXACT_ALARM') === -1) {
   manifest = mustReplace(manifest, '</manifest>',
     '    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n' +
-    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>', '</manifest>');
+    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n' +
+    '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>', '</manifest>');
 }
 write(manifestPath, manifest);
 
-var APP_SETTINGS_JAVA = [
-  "package __PACKAGE__;",
-  "",
-  "import android.appwidget.AppWidgetManager;",
-  "import android.content.ComponentName;",
-  "import android.content.Context;",
-  "import android.content.Intent;",
-  "import android.net.Uri;",
-  "import android.os.Build;",
-  "import android.provider.Settings;",
-  "",
-  "import com.getcapacitor.JSObject;",
-  "import com.getcapacitor.Plugin;",
-  "import com.getcapacitor.PluginCall;",
-  "import com.getcapacitor.PluginMethod;",
-  "import com.getcapacitor.annotation.CapacitorPlugin;",
-  "",
-  "/** Opens this app's notification settings screen (falls back to the app's info screen). */",
-  "@CapacitorPlugin(name = \"AppSettings\")",
-  "public class AppSettingsPlugin extends Plugin {",
-  "",
-  "    @PluginMethod",
-  "    public void openNotificationSettings(PluginCall call) {",
-  "        Context context = getContext();",
-  "        try {",
-  "            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);",
-  "            intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());",
-  "            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);",
-  "            context.startActivity(intent);",
-  "            call.resolve();",
-  "        } catch (Exception first) {",
-  "            try {",
-  "                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,",
-  "                        Uri.fromParts(\"package\", context.getPackageName(), null));",
-  "                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);",
-  "                context.startActivity(intent);",
-  "                call.resolve();",
-  "            } catch (Exception second) {",
-  "                call.reject(\"Could not open the settings screen\");",
-  "            }",
-  "        }",
-  "    }",
-  "",
-  "    /** Asks the phone's home screen to place the Today widget (the person picks the spot). started=false when the launcher cannot do this. */",
-  "    @PluginMethod",
-  "    public void addWidget(PluginCall call) {",
-  "        try {",
-  "            Context context = getContext();",
-  "            AppWidgetManager manager = AppWidgetManager.getInstance(context);",
-  "            JSObject ret = new JSObject();",
-  "            boolean started = false;",
-  "            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported()) {",
-  "                started = manager.requestPinAppWidget(new ComponentName(context, TodayWidgetProvider.class), null, null);",
-  "            }",
-  "            ret.put(\"started\", started);",
-  "            call.resolve(ret);",
-  "        } catch (Exception e) {",
-  "            call.reject(\"Could not ask for the widget\");",
-  "        }",
-  "    }",
-  "",
-  "    /** Hands the widget the task list (a small JSON text) and redraws any widget on the home screen. */",
-  "    @PluginMethod",
-  "    public void setWidgetTasks(PluginCall call) {",
-  "        try {",
-  "            String tasks = call.getString(\"tasks\", \"[]\");",
-  "            getContext().getSharedPreferences(TodayWidgetService.PREFS, Context.MODE_PRIVATE)",
-  "                    .edit().putString(TodayWidgetService.KEY_TASKS, tasks).apply();",
-  "            TodayWidgetProvider.refreshAll(getContext());",
-  "            call.resolve();",
-  "        } catch (Exception e) {",
-  "            call.reject(\"Could not update the widget\");",
-  "        }",
-  "    }",
-  "",
-  "    /** Opens a GitHub release download in the phone's browser, once. Only https GitHub release links are accepted. */",
-  "    @PluginMethod",
-  "    public void openUrl(PluginCall call) {",
-  "        String url = call.getString(\"url\", \"\");",
-  "        if (url == null || !url.startsWith(\"https://github.com/\") || !url.contains(\"/releases/download/\")) {",
-  "            call.reject(\"Not a GitHub release link\");",
-  "            return;",
-  "        }",
-  "        try {",
-  "            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));",
-  "            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);",
-  "            getContext().startActivity(intent);",
-  "            call.resolve();",
-  "        } catch (Exception e) {",
-  "            call.reject(\"Could not open the download\");",
-  "        }",
-  "    }",
-  "}"
-].join('\n') + '\n';
+// The native helper lives in android-widget/AppSettingsPlugin.java (with the widget files): settings screens, the
+// widget, backup files, battery status and the update check.
+var APP_SETTINGS_JAVA = read(path.join(root, 'android-widget', 'AppSettingsPlugin.java'));
 
 // A tiny native helper so the app can open its own notification settings (used when the phone has stopped
 // showing its permission box). If the generated MainActivity does not look as expected, this is skipped with a
@@ -201,7 +112,7 @@ var APP_SETTINGS_JAVA = [
   if (src.indexOf('AppSettingsPlugin') !== -1) return; // already patched
   if (!pkg || !emptyClass.test(src)) { log('WARNING: unexpected MainActivity.java; skipping the "Open settings" helper'); return; }
   var template = APP_SETTINGS_JAVA;
-  write(path.join(path.dirname(mainActivity), 'AppSettingsPlugin.java'), template.replace('__PACKAGE__', pkg[1]));
+  write(path.join(path.dirname(mainActivity), 'AppSettingsPlugin.java'), template.replace(/__PACKAGE__/g, pkg[1]));
   src = src.replace(emptyClass,
     'public class MainActivity extends BridgeActivity {\n' +
     '    @Override\n' +
@@ -234,7 +145,7 @@ var APP_SETTINGS_JAVA = [
   ['TodayWidgetProvider.java', 'TodayWidgetService.java'].forEach(function (f) {
     var src = path.join(root, 'android-widget', f);
     if (!fs.existsSync(src)) fail('missing android-widget/' + f);
-    write(path.join(dir, f), read(src).replace('__PACKAGE__', pkg[1]));
+    write(path.join(dir, f), read(src).replace(/__PACKAGE__/g, pkg[1]));
   });
   var mp = path.join(main, 'AndroidManifest.xml');
   var mf = read(mp);
