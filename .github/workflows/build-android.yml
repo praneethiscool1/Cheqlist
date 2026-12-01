@@ -46,16 +46,16 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Check for your own signing key
-        env:
-          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+      - name: Work out the version shown in the app
+        # The build number (run number) only ever goes up so updates install; the name people see is 1.<run number - 3>.
         run: |
-          if [ "$HAS_KEY" = "true" ]; then echo "SIGNING_MODE=own" >> "$GITHUB_ENV"; else echo "SIGNING_MODE=shared" >> "$GITHUB_ENV"; fi
+          N=$(( ${{ github.run_number }} - 3 )); if [ "$N" -lt 0 ]; then N=0; fi
+          echo "APP_MINOR=$N" >> "$GITHUB_ENV"
 
       - name: Prepare Android project
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 1.${{ github.run_number }}
+          VERSION_NAME: 1.${{ env.APP_MINOR }}
         run: node scripts/build-android.js
 
       - name: Accept Android SDK licenses and install platform
@@ -106,5 +106,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "android-v${{ github.run_number }}" cheqlist.apk \
-            --title "Cheqlist 1.${{ github.run_number }}" \
+            --title "Cheqlist 1.${{ env.APP_MINOR }}" \
             --notes-file release-notes.txt
