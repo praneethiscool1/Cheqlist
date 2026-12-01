@@ -18,7 +18,6 @@
   var ON_TIME_WINDOW_MS = 2 * 60 * 1000;  // a reminder up to 2 minutes late still counts as "on time"
   var DESC_MAX = 1000;
   var MAX_NID = 2000000000;               // native notification ids stay below this
-  var TEST_NOTIFICATION_ID = 2100000000;  // reserved id (never used for a task alert)
   var CHANNEL_ID = 'reminders';
   var DIGEST_BASE = 2000000000;           // ids above this are the daily "tasks due" notices (below the test id)
   var DIGEST_EVENING_HOUR = 20;           // "tasks due tomorrow" arrives at 8:00 PM the day before
@@ -2118,7 +2117,6 @@
       scheduleNativeSync();
     });
     refreshNotifyStatus();
-    refreshHealth();
     maybeAutoBackup();
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) onResume(); });
@@ -2340,7 +2338,6 @@
         var cancelList = [];
         pending.forEach(function (n) {
           pendingKeys[n.id] = n.extra && n.extra.key;
-          if (n.id === TEST_NOTIFICATION_ID) return;
           if (!(n.id in desired) || desired[n.id] !== pendingKeys[n.id]) cancelList.push({ id: n.id });
         });
         var scheduleList = list.filter(function (n) { return pendingKeys[n.id] !== n.extra.key; });
@@ -2448,7 +2445,7 @@
 
   function notifyChanged() {
     scheduleNativeSync();
-    return refreshNotifyStatus().then(refreshHealth);
+    return refreshNotifyStatus();
   }
 
   // Runs only when you tap the switch. The app never asks on its own.
@@ -2496,101 +2493,6 @@
   }
 
   if (notifyToggle) notifyToggle.addEventListener('click', onNotifyToggle);
-
-  // ---------- Reminder check (Android app) ----------
-  // Shows, in plain words, the three phone settings that decide whether a reminder really arrives, with a button
-  // to fix each one, and a test reminder that arrives in ten seconds.
-  var healthBox = document.getElementById('health');
-  var healthList = document.getElementById('health-list');
-  var healthBadge = document.getElementById('health-badge');
-  var healthTest = document.getElementById('health-test');
-  var healthMsg = document.getElementById('health-msg');
-
-  function setHealthMessage(text, isError) {
-    if (!healthMsg) return;
-    healthMsg.textContent = text;
-    healthMsg.classList.toggle('is-error', isError === true);
-    healthMsg.classList.toggle('is-ok', !!text && !isError);
-  }
-
-  function healthRows() {
-    var rows = [];
-    var tasksDone = [];
-    tasksDone.push(notifyPermission().then(function (p) {
-      var muted = notifyMuted();
-      if (p === 'granted' && !muted) rows[0] = { label: 'Notifications', state: 'ok', text: 'Allowed' };
-      else if (p === 'granted') rows[0] = { label: 'Notifications', state: 'warn', text: 'Switched off with the bell at the top', button: 'Turn on', run: function () { setNotifyMuted(false); return notifyChanged(); } };
-      else if (p === 'denied') rows[0] = { label: 'Notifications', state: 'bad', text: 'Blocked in your phone settings', button: 'Open settings', run: function () { openPhoneNotificationSettings(function () { toast(MANUAL_SETTINGS_TEXT, 'info'); }); } };
-      else rows[0] = { label: 'Notifications', state: 'warn', text: 'Not allowed yet', button: 'Allow', run: function () { return requestNotificationPermission(); } };
-    }));
-    tasksDone.push(LN.checkExactNotificationSetting().then(function (r) {
-      if (!r || r.exact_alarm !== 'denied') rows[1] = { label: 'Exact alarms', state: 'ok', text: 'Allowed: reminders arrive on the minute' };
-      else rows[1] = { label: 'Exact alarms', state: 'bad', text: 'Not allowed: reminders can be several minutes late', button: 'Allow', run: function () { return LN.changeExactNotificationSetting().then(scheduleNativeSync, function () { /* ignore */ }); } };
-    }, function () { rows[1] = { label: 'Exact alarms', state: 'ok', text: 'Allowed' }; }));
-    if (AppSettings && typeof AppSettings.batteryStatus === 'function') {
-      tasksDone.push(AppSettings.batteryStatus().then(function (r) {
-        if (r && r.ignoring) rows[2] = { label: 'Battery', state: 'ok', text: 'Unrestricted: the phone will not stop reminders' };
-        else rows[2] = { label: 'Battery', state: 'warn', text: 'Restricted: some phones stop reminders to save battery', button: 'Allow', run: function () { return AppSettings.openBatterySettings(); } };
-      }, function () { /* no row */ }));
-    }
-    return Promise.all(tasksDone).then(function () { return rows.filter(function (r) { return r; }); });
-  }
-
-  function refreshHealth() {
-    if (!healthBox || !isNativeApp || !healthList) return Promise.resolve();
-    return healthRows().then(function (rows) {
-      healthList.textContent = '';
-      var attention = false;
-      rows.forEach(function (r) {
-        if (r.state !== 'ok') attention = true;
-        var li = el('li', 'health-row is-' + r.state);
-        var dot = el('span', 'health-dot');
-        dot.setAttribute('aria-hidden', 'true');
-        var body = el('span', 'health-text');
-        var name = el('strong');
-        name.textContent = r.label;
-        var status = el('span', 'health-status');
-        status.textContent = r.text;
-        body.appendChild(name);
-        body.appendChild(status);
-        li.appendChild(dot);
-        li.appendChild(body);
-        if (r.button) {
-          var b = el('button', 'notify-btn health-fix');
-          b.type = 'button';
-          b.textContent = r.button;
-          b.addEventListener('click', function () {
-            Promise.resolve().then(r.run).then(function () { setTimeout(refreshHealth, 600); }, function () { /* the phone's own screen shows the result */ });
-          });
-          li.appendChild(b);
-        }
-        healthList.appendChild(li);
-      });
-      if (healthBadge) healthBadge.hidden = !attention;
-    }, function () { /* leave the list as it was */ });
-  }
-
-  if (healthBox && isNativeApp) {
-    healthBox.hidden = false;
-    healthBox.addEventListener('toggle', function () { if (healthBox.open) refreshHealth(); });
-    if (healthTest) healthTest.addEventListener('click', function () {
-      setHealthMessage('', false);
-      LN.checkPermissions().then(function (perm) {
-        if (!perm || perm.display !== 'granted') { setHealthMessage('Allow notifications first (see the line above).', true); return null; }
-        return Promise.all([ensureChannel(), exactAlarmsAllowed()]).then(function (r) {
-          var n = {
-            id: TEST_NOTIFICATION_ID, title: 'Test reminder', body: 'Reminders are working on this phone.',
-            schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true },
-            smallIcon: 'ic_stat_todo', iconColor: '#3B6CF6', isExactNotification: r[1]
-          };
-          if (r[0]) n.channelId = CHANNEL_ID;
-          return LN.schedule({ notifications: [n] }).then(function () {
-            setHealthMessage('A test reminder will arrive in about 10 seconds. For the real test, lock your phone and wait.', false);
-          });
-        });
-      }).catch(function (e) { setHealthMessage('Could not schedule the test (' + errText(e) + ').', true); });
-    });
-  }
 
   // ---------- Light / dark theme ----------
   // 'auto' follows the phone's setting; 'light' and 'dark' override it. The choice is remembered.
@@ -2654,6 +2556,8 @@
   var UPDATE_URL_PREFIX = 'https://github.com/' + UPDATE_OWNER + '/';
   var RESUME_CHECK_MS = 10 * 60 * 1000; // when the app is brought back from the background, at most every 10 minutes
   var currentBuild = parseInt(window.APP_BUILD, 10) || 0;
+  var VERSION_OFFSET = 3; // the name people see is 1.<build - 3>; the build number itself only goes up
+
 
   function updateInfoFromRelease(data) {
     if (!data || typeof data.tag_name !== 'string') return null;
@@ -2698,7 +2602,7 @@
   function showUpdateDetails(info) {
     var box = document.getElementById('update-new');
     if (!box) return;
-    document.getElementById('update-new-title').textContent = 'Version 1.' + info.build + ' is available';
+    document.getElementById('update-new-title').textContent = 'Version 1.' + Math.max(0, info.build - VERSION_OFFSET) + ' is available';
     setDateLine('update-new-date', 'Released ', info.date);
     renderNotes(document.getElementById('notes-new'), info.notes);
     var dl = document.getElementById('update-download');
@@ -3111,15 +3015,9 @@
       try { LN.addListener('localNotificationActionPerformed', onNativeAction); } catch (e) { /* no buttons then */ }
     }
     pullWidgetToggles().then(function () { updateCarryBanner(); });
-    refreshHealth();
     maybeAutoBackup();
     var updatesEl = document.getElementById('updates');
     if (updatesEl && isNativeApp && window.APP_VERSION) {
-      var sig = document.getElementById('signing-note');
-      if (sig && window.APP_SIGNING === 'shared') {
-        sig.textContent = 'This build is signed with the shared test key from the repository. See ANDROID-BUILD.md to switch to your own key.';
-        sig.hidden = false;
-      }
       document.getElementById('app-version').textContent = 'Cheqlist ' + window.APP_VERSION;
       setDateLine('app-date', 'Updated ', window.APP_BUILT_AT);
       renderNotes(document.getElementById('notes-current'), window.APP_NOTES);

@@ -53,7 +53,7 @@ Every push to `main` builds the APK on GitHub Actions and publishes it as releas
 
 ## Honest limits
 
-- Reminders on Android depend on the phone allowing notifications, exact alarms and unrestricted battery use. The app's *Reminder check* drop-down shows each one and can send a test reminder.
+- Reminders on Android depend on the phone allowing notifications (and exact alarms, which the app asks for once).
 - Data lives only on your device. Use *Backup and restore* before changing phones.
 
 ---

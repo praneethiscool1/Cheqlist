@@ -31,7 +31,7 @@ Updates only install over the old app if every build is signed with the same key
 
 ## Signing key (important)
 - Without secrets, builds use the key in `android-res/todo-fallback.keystore`. It is public in your repo, so
-  anyone could sign an app that installs over yours. The Updates section of the app says so while a build uses it.
+  anyone could sign an app that installs over yours.
 - Better: your own private key, kept in four repository secrets. The key itself is never committed.
   1. Open a Codespace (it has Java) or any computer with Java and run:
      `keytool -genkeypair -keystore cheqlist.keystore -alias cheqlist -keyalg RSA -keysize 2048 -validity 36500`
@@ -48,17 +48,13 @@ Updates only install over the old app if every build is signed with the same key
   3. Uninstall the old Cheqlist, install the new cheqlist.apk, then Backup and restore > Restore from file.
   After that, every update installs over the previous one as usual.
 
-## Reminder check (inside the app)
-The app has a "Reminder check" drop-down. It shows whether notifications, exact alarms and unrestricted battery are
-allowed, has a button to fix each one, and can send a test reminder that arrives in ten seconds.
-
 ## Weekly backup file
 Once a week (and when you press the button) the app saves `Cheqlist-backup-YYYY-MM-DD.json` in the Downloads folder.
 It keeps the newest 8. Needs Android 10 or newer; on older phones use "Copy backup". The switch in
 Backup and restore turns the weekly copy off.
 
 ## If reminders do not arrive
-Open the app's "Reminder check" drop-down first. Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g.
+Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g.
 Xiaomi, Oppo, Vivo, OnePlus, also have an "Autostart" switch) and Notifications must be on.
 
 ## What is and is not verified
