@@ -1,5 +1,6 @@
-- Tasks now sit in each day's list in a default order: tasks with a reminder time first (nearest time at the top), then red, yellow, green and no colour.
-- Changing the colour or the time of an existing task moves it to its place in that order.
-- Drag tasks into any order you like: once you arrange a day yourself, nothing in that day is moved automatically any more.
-- A reminder now needs a date: "Add reminder" is dimmed until you pick a date, and removing the date removes the reminder.
-- The update check now says what actually went wrong (for example when GitHub is limiting your network) and retries by itself.
+- Repeating tasks: choose Repeat (every day, weekdays, week, month or custom). Tick one and the next appears by itself.
+- Undo: deleting or ticking a task shows an Undo button for a few seconds.
+- Search and filter your tasks (to do, done, overdue, colours). Unfinished tasks from earlier days can be moved to today in one tap.
+- Snooze an overdue reminder (10 minutes, 1 hour or tomorrow) from the notification or the in-app message.
+- Weekly backup file in your Downloads folder, plus Restore from file. The widget now ticks tasks when you tap them.
+- New "Reminder check" drop-down (notifications, exact alarms, battery, test reminder). Update checks no longer hit GitHub's limit.

@@ -66,7 +66,17 @@
     </div>
   </form>
 
+  <div id="filter-bar" class="filter-bar" hidden>
+    <div class="search-row">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      <input id="search-input" type="search" placeholder="Search tasks" aria-label="Search tasks" maxlength="100" autocomplete="off">
+      <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" hidden>&times;</button>
+    </div>
+    <div id="filter-chips" class="chips" role="group" aria-label="Filter tasks"></div>
+  </div>
+
   <div id="task-list" class="days"></div>
+  <p id="no-match" class="empty-text no-match" hidden>No tasks match. Clear the search or choose &ldquo;All&rdquo;.</p>
   <div id="empty" class="empty" hidden>
     <svg viewBox="0 0 120 96" fill="none" aria-hidden="true">
       <rect x="22" y="8" width="76" height="80" rx="14" fill="var(--sheet)" stroke="var(--line)" stroke-width="2"/>
@@ -87,7 +97,17 @@
 
   <details class="backup">
     <summary>Backup and restore</summary>
-    <p class="note">Copy your tasks as text to keep them safe or to move them to another app or phone, and paste them back here to restore.</p>
+    <p class="note">Save your tasks as a file (the Android app keeps one in your Downloads folder), or copy them as text to keep them safe or to move them to another phone, and restore them here.</p>
+    <div class="backup-row">
+      <button type="button" id="backup-file" class="notify-btn">Save backup file</button>
+      <button type="button" id="backup-load" class="notify-btn">Restore from file</button>
+      <input type="file" id="backup-pick" accept=".json,.txt,application/json,text/plain" hidden>
+    </div>
+    <div id="auto-backup-box" class="switch-row" hidden>
+      <span id="auto-backup-label" class="switch-label">Back up automatically every week</span>
+      <button type="button" id="auto-backup-toggle" class="notify-toggle" role="switch" aria-checked="true" aria-labelledby="auto-backup-label"><span class="knob"></span></button>
+    </div>
+    <p id="backup-last" class="note" hidden></p>
     <div class="backup-row">
       <button type="button" id="backup-copy" class="notify-btn">Copy backup</button>
       <button type="button" id="backup-restore" class="notify-btn">Restore from pasted backup</button>
@@ -103,6 +123,14 @@
     <p id="backup-msg" class="backup-msg" aria-live="polite"></p>
   </details>
 
+  <details id="health" class="backup health" hidden>
+    <summary>Reminder check <span id="health-badge" class="health-badge" hidden>Needs attention</span></summary>
+    <p class="note">A reminder only arrives when your phone allows it. Each line shows what is allowed right now.</p>
+    <ul id="health-list" class="health-list"></ul>
+    <div class="backup-row"><button type="button" id="health-test" class="notify-btn">Send a test reminder</button></div>
+    <p id="health-msg" class="backup-msg" aria-live="polite"></p>
+  </details>
+
   <details id="updates" class="backup updates" hidden>
     <summary>Updates</summary>
     <div class="ver-row">
@@ -112,6 +140,7 @@
     <p id="app-date" class="ver-date" hidden></p>
     <p class="ver-label">What's new in this version</p>
     <ul id="notes-current" class="notes-list"></ul>
+    <p id="signing-note" class="backup-msg is-note" hidden></p>
     <p id="update-msg" class="backup-msg" aria-live="polite"></p>
     <div id="update-new" class="confirm" hidden>
       <p id="update-new-title" class="confirm-text"></p>

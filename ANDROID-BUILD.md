@@ -31,16 +31,35 @@ Updates only install over the old app if every build is signed with the same key
 
 ## Signing key (important)
 - Without secrets, builds use the key in `android-res/todo-fallback.keystore`. It is public in your repo, so
-  it is convenient but is not proof the APK came from you. Fine for a personal app.
-- Better: create your own key and add four repository secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-  ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). In GitHub Codespaces (has Java):
-  `keytool -genkeypair -keystore my.keystore -alias todo -keyalg RSA -keysize 2048 -validity 36500`
-  then `base64 -w0 my.keystore` for the first secret. Keep a copy of the keystore and passwords safe.
-- Do this BEFORE you rely on the app. Switching keys later means uninstalling the app (export a backup first).
+  anyone could sign an app that installs over yours. The Updates section of the app says so while a build uses it.
+- Better: your own private key, kept in four repository secrets. The key itself is never committed.
+  1. Open a Codespace (it has Java) or any computer with Java and run:
+     `keytool -genkeypair -keystore cheqlist.keystore -alias cheqlist -keyalg RSA -keysize 2048 -validity 36500`
+     Choose a password (use it for both the store and the key) and fill in any name.
+  2. `base64 -w0 cheqlist.keystore` prints one long line.
+  3. Repo Settings > Secrets and variables > Actions > New repository secret, four times:
+     ANDROID_KEYSTORE_BASE64 (that long line), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (`cheqlist`),
+     ANDROID_KEY_PASSWORD (the same password).
+  4. Keep a copy of the keystore file and the password somewhere safe (not in the repo). Lose it and you cannot update.
+- Android refuses to install an update signed with a different key. Switching to your own key therefore needs ONE
+  reinstall, and uninstalling erases the app's data. Safe order:
+  1. In the app: Backup and restore > Save backup file (it goes to your Downloads folder and survives uninstalling).
+  2. Add the four secrets, then push any change so a build is made with the new key.
+  3. Uninstall the old Cheqlist, install the new cheqlist.apk, then Backup and restore > Restore from file.
+  After that, every update installs over the previous one as usual.
+
+## Reminder check (inside the app)
+The app has a "Reminder check" drop-down. It shows whether notifications, exact alarms and unrestricted battery are
+allowed, has a button to fix each one, and can send a test reminder that arrives in ten seconds.
+
+## Weekly backup file
+Once a week (and when you press the button) the app saves `Cheqlist-backup-YYYY-MM-DD.json` in the Downloads folder.
+It keeps the newest 8. Needs Android 10 or newer; on older phones use "Copy backup". The switch in
+Backup and restore turns the weekly copy off.
 
 ## If reminders do not arrive
-Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g. Xiaomi, Oppo, Vivo, OnePlus, also have
-an "Autostart" switch). Check Settings > Apps > Cheqlist > Notifications is on.
+Open the app's "Reminder check" drop-down first. Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g.
+Xiaomi, Oppo, Vivo, OnePlus, also have an "Autostart" switch) and Notifications must be on.
 
 ## What is and is not verified
 Verified here: the app logic against mocked phone plugins, the real drag-and-drop in a browser, and that the
@@ -50,4 +69,4 @@ first real build; if it fails, open the failed run's log and send me the red lin
 
 ## Home-screen widget
 
-The build also adds a small "Cheqlist: today" widget (files in `android-widget/` and the `widget_*` / `today_widget*` files in `android-res/`). It only displays today's tasks; the app hands it the list whenever tasks change. Add it with the "Add widget" button inside the app, or long-press the home screen, open Widgets and add "Cheqlist: today".
+The build also adds a small "Cheqlist: today" widget (files in `android-widget/` and the `widget_*` / `today_widget*` files in `android-res/`). It shows today's tasks (the app hands it the list whenever tasks change). Tapping a task on the widget ticks it; the app picks that up the next time it opens. Add it with the "Add widget" button inside the app, or long-press the home screen, open Widgets and add "Cheqlist: today".

@@ -20,17 +20,19 @@
 |---|---|
 | **Days, not endless lists** | Tasks are grouped by date, so today is always on top and tomorrow is ready. |
 | **Smart order** | Tasks with a deadline come first (nearest first), then red, yellow, green, and no colour. Drag any task to arrange a day your own way. |
-| **Reminders that work** | Pick a date and a time with the roller picker. Overdue tasks are flagged, and a notice arrives the evening before and the morning of a due day. |
-| **Home-screen widget** | An optional widget shows today's tasks, ticked or not, and can be added from inside the app. |
+| **Repeating tasks** | Every day, weekdays, week, month or a custom gap. Tick one and the next appears by itself. |
+| **Reminders that work** | Pick a date and a time with the roller picker. Overdue tasks are flagged, a notice arrives the evening before and the morning of a due day, and you can snooze from the notification. |
+| **Undo, search and filter** | Undo a delete or a tick, search your tasks, filter by to do, done, overdue or colour, and move unfinished tasks from earlier days to today in one tap. |
+| **Home-screen widget** | An optional widget shows today's tasks. Tap a task on it to tick it. Add it from inside the app. |
 | **Light and dark** | Follows your phone's theme. |
-| **Private by design** | No account and no servers. Everything is saved on your device, with copy and restore backup built in. |
+| **Private by design** | No account and no servers. Everything is saved on your device. A weekly backup file goes to your Downloads folder, and you can restore from it. |
 | **Self-updating** | The Android app checks GitHub for new versions and offers a one-tap download. |
 
 ## Install
 
 **Android:** open the [latest release](https://github.com/praneethiscool1/Cheqlist/releases/latest), download `cheqlist.apk`, and tap Install. Later versions install over the top and keep your tasks.
 
-**Web:** open the GitHub Pages site and use *Add to Home Screen*. Reminders in the web version only fire while the page is open. The Android app is the one that reminds you when closed.
+**Web:** open the GitHub Pages site and use *Add to Home Screen*. The web version has no notifications (it only shows messages while the page is open). Reminders need the Android app.
 
 ## How it is built
 
@@ -51,7 +53,7 @@ Every push to `main` builds the APK on GitHub Actions and publishes it as releas
 
 ## Honest limits
 
-- Reminders on Android depend on the phone allowing notifications and exact alarms. Some brands stop apps aggressively, so battery optimisation may need to be turned off for Cheqlist.
+- Reminders on Android depend on the phone allowing notifications, exact alarms and unrestricted battery use. The app's *Reminder check* drop-down shows each one and can send a test reminder.
 - Data lives only on your device. Use *Backup and restore* before changing phones.
 
 ---

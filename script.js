@@ -23,6 +23,12 @@
   var DIGEST_BASE = 2000000000;           // ids above this are the daily "tasks due" notices (below the test id)
   var DIGEST_EVENING_HOUR = 20;           // "tasks due tomorrow" arrives at 8:00 PM the day before
   var DIGEST_MORNING_HOUR = 8;            // "tasks due today" arrives at 8:00 AM on the day
+  var UNDO_MS = 7000;                     // how long an "Undo" button stays on screen
+  var ACTION_TYPE_ID = 'TASK_ALERT';      // the Snooze buttons on an overdue notification
+  var SNOOZE_ACTIONS = { snooze10: 'm10', snooze60: 'h1', snoozeTomorrow: 'tomorrow' };
+  var BACKUP_EVERY_MS = 7 * 24 * 3600 * 1000; // automatic backup file: once a week
+  var AUTO_BACKUP_OFF_KEY = 'todo-auto-backup-off';
+  var LAST_BACKUP_KEY = 'todo-last-backup';
 
   // ---------- Page elements ----------
   var form = document.getElementById('add-form');
@@ -33,6 +39,11 @@
   var listEl = document.getElementById('task-list');
   var emptyEl = document.getElementById('empty');
   var remindersEl = document.getElementById('reminders');
+  var filterBar = document.getElementById('filter-bar');
+  var searchInput = document.getElementById('search-input');
+  var searchClear = document.getElementById('search-clear');
+  var filterChips = document.getElementById('filter-chips');
+  var noMatchEl = document.getElementById('no-match');
 
   // ---------- Are we inside the Android app? ----------
   var LN = null;    // native scheduled notifications
@@ -61,6 +72,8 @@
   //   color: 'green' | 'yellow' | 'red' | null,
   //   reminder: 'YYYY-MM-DDTHH:MM' or ''   (your local time),
   //   notified: true once its overdue alert (at the reminder time, or at midnight after its date) has been shown or skipped,
+  //   repeat: '' (does not repeat) or 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'days:N' | 'weeks:N' (needs a date),
+  //   series: id shared by every copy of a repeating task,
   //   order: number; tasks in the same list are shown in ascending order }
   var tasks = [];
   var needsMigrationSave = false;
@@ -74,7 +87,7 @@
   var justAddedId = '';
 
   // The "new task" form keeps its choices here until you press Add.
-  var draft = { date: '', reminder: '', color: null };
+  var draft = { date: '', reminder: '', color: null, repeat: '' };
 
   // ---------- Date and time helpers ----------
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -212,6 +225,46 @@
     if (ra !== rb) return ra - rb;
     if (ra === 1) return a < b ? -1 : 1;
     return a < b ? 1 : -1;
+  }
+
+  // ---------- Repeating tasks ----------
+  // A repeating task needs a date. Ticking it creates the next copy on its next date (today or later), so there is
+  // always exactly one open copy. Every copy shares a `series` id.
+  function normalizeRepeat(v) {
+    if (typeof v !== 'string') return '';
+    if (v === 'daily' || v === 'weekdays' || v === 'weekly' || v === 'monthly') return v;
+    var m = /^(days|weeks):(\d{1,3})$/.exec(v);
+    if (!m) return '';
+    var n = +m[2];
+    if (m[1] === 'days') return (n >= 2 && n <= 365) ? v : '';
+    return (n >= 2 && n <= 52) ? v : '';
+  }
+  function repeatLabel(r) {
+    if (r === 'daily') return 'Every day';
+    if (r === 'weekdays') return 'Weekdays';
+    if (r === 'weekly') return 'Every week';
+    if (r === 'monthly') return 'Every month';
+    var m = /^(days|weeks):(\d+)$/.exec(r || '');
+    return m ? 'Every ' + m[2] + ' ' + m[1] : 'Repeat';
+  }
+  function nextRepeatDate(date, repeat) {
+    var d = parseDateString(date);
+    var y = d.getFullYear(), mo = d.getMonth(), day = d.getDate();
+    var out;
+    if (repeat === 'daily') out = new Date(y, mo, day + 1);
+    else if (repeat === 'weekly') out = new Date(y, mo, day + 7);
+    else if (repeat === 'weekdays') {
+      out = new Date(y, mo, day + 1);
+      while (out.getDay() === 0 || out.getDay() === 6) out.setDate(out.getDate() + 1);
+    } else if (repeat === 'monthly') {
+      var lastDay = new Date(y, mo + 2, 0).getDate(); // last day of next month: 31 Jan -> 28 Feb
+      out = new Date(y, mo + 1, Math.min(day, lastDay));
+    } else {
+      var m = /^(days|weeks):(\d+)$/.exec(repeat || '');
+      if (!m) return '';
+      out = new Date(y, mo, day + (+m[2]) * (m[1] === 'weeks' ? 7 : 1));
+    }
+    return localDateString(out);
   }
 
   // ---------- Header: the app name ----------
@@ -437,6 +490,7 @@
       var reminder = normalizeReminder(t.reminder);
       var slot = '';
       if (!date) slot = (t.slot === '^' || t.slot === '$' || isDateString(t.slot)) ? t.slot : '^';
+      var repeat = date ? normalizeRepeat(t.repeat) : ''; // a repeating task needs a date
 
       out.push({
         id: id,
@@ -448,6 +502,8 @@
         slot: slot,
         color: COLORS.indexOf(t.color) !== -1 ? t.color : null,
         reminder: reminder,
+        repeat: repeat,
+        series: (typeof t.series === 'string' && t.series) ? t.series.slice(0, 40) : (repeat ? id : ''),
         notified: (reminder || date) ? t.notified === true : false,
         // Older tasks had no "order": use their saved position so the order you saw is kept.
         order: (typeof t.order === 'number' && isFinite(t.order)) ? t.order : out.length
@@ -612,7 +668,7 @@
 
   var toastEl = null, toastTimer = null;
   function hideToast() { if (toastEl) toastEl.classList.remove('is-in'); }
-  function toast(message, tone) {
+  function toast(message, tone, extra) {
     if (!toastEl) {
       toastEl = el('div', 'toast');
       toastEl.setAttribute('role', 'status');
@@ -629,9 +685,25 @@
     span.textContent = message;
     toastEl.appendChild(badge);
     toastEl.appendChild(span);
+    if (extra && extra.label && typeof extra.onAction === 'function') {
+      var act = el('button', 'toast-action');
+      act.type = 'button';
+      act.textContent = extra.label;
+      act.addEventListener('click', function (e) {
+        e.stopPropagation();
+        hideToast();
+        extra.onAction();
+      });
+      toastEl.appendChild(act);
+    }
     void toastEl.offsetWidth; // restart the entrance animation when a new message replaces an old one
     toastEl.classList.add('is-in');
-    toastTimer = setTimeout(hideToast, 4500);
+    toastTimer = setTimeout(hideToast, (extra && extra.ms) || 4500);
+  }
+
+  // "Task deleted. [Undo]": the button stays for a few seconds. Only the newest message can be undone.
+  function offerUndo(message, undo) {
+    toast(message, 'info', { label: 'Undo', onAction: undo, ms: UNDO_MS });
   }
 
   // ---------- Priority color picker ----------
@@ -960,8 +1032,70 @@
       });
     }
 
+    // ----- repeat -----
+    function openRepeat(opts) {
+      show(opts, function (box) {
+        var cur = normalizeRepeat(opts.value);
+        var custom = /^(days|weeks):/.test(cur);
+        var list = el('div', 'sheet-list');
+        [['', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Weekdays (Mon to Fri)'], ['weekly', 'Every week'], ['monthly', 'Every month']].forEach(function (o) {
+          var b = button('sheet-option' + (cur === o[0] ? ' is-selected' : ''), o[1], function () { close(); opts.onPick(o[0]); });
+          b.setAttribute('aria-pressed', cur === o[0] ? 'true' : 'false');
+          list.appendChild(b);
+        });
+        var customBtn = button('sheet-option' + (custom ? ' is-selected' : ''), custom ? repeatLabel(cur) + ' (change)' : 'Custom\u2026', function () {
+          list.hidden = true;
+          panel.hidden = false;
+          var f = panel.querySelector('button'); if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+        });
+        customBtn.setAttribute('aria-pressed', custom ? 'true' : 'false');
+        list.appendChild(customBtn);
+        box.appendChild(list);
+
+        // Custom: every N days or weeks.
+        var n = 2, unit = 'days';
+        var cm = /^(days|weeks):(\d+)$/.exec(cur);
+        if (cm) { unit = cm[1]; n = +cm[2]; }
+        var panel = el('div', 'rep-custom');
+        panel.hidden = true;
+        var row = el('div', 'rep-row');
+        var every = el('span', 'rep-every'); every.textContent = 'Every';
+        var minus = button('rep-step', '\u2212', function () { n = Math.max(1, n - 1); paint(); });
+        minus.setAttribute('aria-label', 'One less');
+        var num = el('span', 'rep-num'); num.setAttribute('aria-live', 'polite');
+        var plus = button('rep-step', '+', function () { n = Math.min(unit === 'weeks' ? 52 : 365, n + 1); paint(); });
+        plus.setAttribute('aria-label', 'One more');
+        row.appendChild(every); row.appendChild(minus); row.appendChild(num); row.appendChild(plus);
+        var seg = el('div', 'tp-ampm rep-unit');
+        var dBtn = button('tp-seg', 'Days', function () { unit = 'days'; paint(); });
+        var wBtn = button('tp-seg', 'Weeks', function () { unit = 'weeks'; n = Math.min(n, 52); paint(); });
+        seg.appendChild(dBtn); seg.appendChild(wBtn);
+        panel.appendChild(row); panel.appendChild(seg);
+        var acts = el('div', 'sheet-actions');
+        acts.appendChild(el('span', 'sheet-spacer'));
+        acts.appendChild(button('sheet-btn', 'Back', function () { panel.hidden = true; list.hidden = false; }));
+        acts.appendChild(button('sheet-btn sheet-btn-primary', 'Set', function () {
+          var v = n === 1 ? (unit === 'weeks' ? 'weekly' : 'daily') : unit + ':' + n;
+          close();
+          opts.onPick(v);
+        }));
+        panel.appendChild(acts);
+        box.appendChild(panel);
+        function paint() {
+          num.textContent = n + (unit === 'weeks' ? (n === 1 ? ' week' : ' weeks') : (n === 1 ? ' day' : ' days'));
+          dBtn.classList.toggle('is-selected', unit === 'days'); wBtn.classList.toggle('is-selected', unit === 'weeks');
+          dBtn.setAttribute('aria-pressed', unit === 'days' ? 'true' : 'false'); wBtn.setAttribute('aria-pressed', unit === 'weeks' ? 'true' : 'false');
+        }
+        paint();
+        var actions = el('div', 'sheet-actions');
+        actions.appendChild(el('span', 'sheet-spacer'));
+        actions.appendChild(button('sheet-btn', 'Close', close));
+        box.appendChild(actions);
+      });
+    }
+
     return {
-      open: function (opts) { if (opts.kind === 'date') openDate(opts); else openTime(opts); },
+      open: function (opts) { if (opts.kind === 'date') openDate(opts); else if (opts.kind === 'repeat') openRepeat(opts); else openTime(opts); },
       close: close,
       isOpen: function () { return isOpen; }
     };
@@ -1059,6 +1193,8 @@
   var PAST_DATE_MESSAGE = 'You can only pick today or a later date.';
   var NEEDS_DATE_MESSAGE = 'Pick a date first. A reminder needs a date.';
   var REMINDER_REMOVED_NO_DATE = 'The reminder was removed because a reminder needs a date.';
+  var REPEAT_NEEDS_DATE_MESSAGE = 'Pick a date first. A repeating task needs a date.';
+  var REPEAT_REMOVED_NO_DATE = 'The repeat was removed because a repeating task needs a date.';
   function isPastDate(date) { return !!date && date < todayString(); }
   function minDate() { return todayString(); }
   // Reminder inputs: with a task date, only a time (and for today only a time still ahead);
@@ -1122,8 +1258,27 @@
       onClear: function () { draft.reminder = ''; renderDraftControls(); }
     });
 
+    var repeatPill = makePill({
+      text: draft.repeat ? repeatLabel(draft.repeat) : 'Repeat',
+      set: !!draft.repeat,
+      inputType: 'repeat',
+      inputValue: draft.repeat,
+      label: 'Repeat (optional)',
+      locked: draft.date ? '' : REPEAT_NEEDS_DATE_MESSAGE,
+      sheetTitle: 'Repeat',
+      sub: function () { return 'When you tick it, the next one appears by itself.'; },
+      clearLabel: 'Remove repeat',
+      onChange: function (v) {
+        if (v && !draft.date) { toast(REPEAT_NEEDS_DATE_MESSAGE); renderDraftControls(); return; }
+        draft.repeat = normalizeRepeat(v);
+        renderDraftControls();
+      },
+      onClear: function () { draft.repeat = ''; renderDraftControls(); }
+    });
+
     draftSlot.appendChild(datePill.wrap);
     draftSlot.appendChild(reminderPill.wrap);
+    draftSlot.appendChild(repeatPill.wrap);
     draftSlot.appendChild(descButton);
     updateDescButton();
   }
@@ -1134,6 +1289,10 @@
     if (!date && draft.reminder) {
       draft.reminder = '';
       toast(REMINDER_REMOVED_NO_DATE);
+    }
+    if (!date && draft.repeat) {
+      draft.repeat = '';
+      toast(REPEAT_REMOVED_NO_DATE);
     }
     if (date && draft.reminder) {
       var shifted = shiftReminder(draft.reminder, date);
@@ -1155,6 +1314,7 @@
       toast(PAST_DATE_MESSAGE);
       draft.date = '';
       draft.reminder = '';
+      draft.repeat = '';
       renderDraftControls();
       return;
     }
@@ -1165,8 +1325,10 @@
     }
 
     var undated = draft.date === '';
+    var newId = makeId();
+    var repeat = undated ? '' : normalizeRepeat(draft.repeat);
     var task = {
-      id: makeId(),
+      id: newId,
       nid: nextNid(),
       text: text,
       description: descInput.value.trim().slice(0, DESC_MAX),
@@ -1175,6 +1337,8 @@
       slot: undated ? '^' : '',  // a new undated task goes to the very top
       color: draft.color,
       reminder: reminder,
+      repeat: repeat,
+      series: repeat ? newId : '',
       notified: false,
       order: undated ? topOrderFloating(0, null) : topOrder(draft.date, null)
     };
@@ -1187,7 +1351,7 @@
     taskInput.value = '';
     descInput.value = '';
     descInput.hidden = true;
-    draft = { date: '', reminder: '', color: null };
+    draft = { date: '', reminder: '', color: null, repeat: '' };
     newColorPicker.reset();
     renderDraftControls();
     renderAll();
@@ -1217,6 +1381,10 @@
         task.reminder = ''; // a reminder needs a date
         toast(REMINDER_REMOVED_NO_DATE);
       }
+      if (task.repeat) {
+        task.repeat = ''; // so does a repeat
+        toast(REPEAT_REMOVED_NO_DATE);
+      }
       task.slot = '^';                    // an undated task goes to the very top list
       placeByPriority(task, 'place');
     }
@@ -1240,6 +1408,161 @@
     saveTasks();
     renderAll();
     checkReminders();
+  }
+
+  // ---------- Ticking, repeating, carrying over, snoozing ----------
+  // Creates the next copy of a repeating task: its next date (today or later), the same reminder time, colour and text.
+  // Returns the new task, or null when there is nothing to create (not repeating, or that copy already exists).
+  function spawnNext(task) {
+    if (!task.repeat || !task.date) return null;
+    var today = todayString();
+    var next = nextRepeatDate(task.date, task.repeat);
+    var guard = 0;
+    while (next && next < today && guard++ < 2000) next = nextRepeatDate(next, task.repeat);
+    if (!next) return null;
+    if (!task.series) task.series = task.id;
+    for (var i = 0; i < tasks.length; i++) {
+      if (tasks[i] !== task && tasks[i].series === task.series && tasks[i].date === next) return null;
+    }
+    var reminder = task.reminder ? next + 'T' + timePart(task.reminder) : '';
+    var id = makeId();
+    var copy = {
+      id: id,
+      nid: nextNid(),
+      text: task.text,
+      description: task.description,
+      done: false,
+      date: next,
+      slot: '',
+      color: task.color,
+      reminder: reminder,
+      repeat: task.repeat,
+      series: task.series,
+      // a reminder time that has already passed today is not announced as if it were new
+      notified: !!reminder && reminderMs(reminder) <= Date.now(),
+      order: topOrder(next, null)
+    };
+    tasks.unshift(copy);
+    placeByPriority(copy, 'place');
+    return copy;
+  }
+
+  // Ticks or unticks a task. Ticking a repeating task creates its next copy. Returns { spawned }.
+  function setDone(task, done) {
+    var spawned = null;
+    if (task.done !== done) {
+      task.done = done;
+      if (done && task.repeat) spawned = spawnNext(task);
+      saveTasks();
+    }
+    return { spawned: spawned };
+  }
+
+  function undoDone(task, spawned) {
+    if (!findTask(task.id)) return;
+    task.done = false;
+    if (spawned && !spawned.done) tasks = tasks.filter(function (t) { return t !== spawned; });
+    saveTasks();
+    renderAll();
+  }
+
+  function doneMessage(spawned) {
+    return spawned ? 'Done. Next one: ' + formatDayShort(spawned.date) : 'Marked as done.';
+  }
+
+  // Earlier days' unfinished tasks. "Move to today" gives them today's date (a reminder time that has already passed is dropped).
+  function carryList() {
+    var today = todayString();
+    return tasks.filter(function (t) { return !t.done && t.date && t.date < today; });
+  }
+  function snapshotAll() {
+    return tasks.map(function (t) {
+      return { t: t, date: t.date, slot: t.slot, reminder: t.reminder, notified: t.notified, order: t.order };
+    });
+  }
+  function restoreAll(snap) {
+    snap.forEach(function (x) {
+      if (tasks.indexOf(x.t) === -1) return;
+      x.t.date = x.date; x.t.slot = x.slot; x.t.reminder = x.reminder; x.t.notified = x.notified; x.t.order = x.order;
+    });
+    saveTasks();
+    renderAll();
+  }
+  function carryOver(list) {
+    list = list.filter(function (t) { return tasks.indexOf(t) !== -1 && !t.done && t.date && t.date < todayString(); });
+    if (!list.length) { toast('Nothing to move: no unfinished tasks from earlier days.', 'info'); return; }
+    var snap = snapshotAll();
+    var today = todayString();
+    var dropped = 0;
+    list.forEach(function (t) {
+      t.date = today;
+      t.slot = '';
+      if (t.reminder) {
+        var shifted = shiftReminder(t.reminder, today);
+        if (!shifted) dropped++;
+        t.reminder = shifted;
+      }
+      t.notified = false;
+    });
+    list.forEach(function (t) { placeByPriority(t, 'place'); });
+    saveTasks();
+    renderAll();
+    dropBannerKey('carry');
+    var msg = 'Moved ' + plural(list.length, 'task') + ' to today.' + (dropped ? ' ' + plural(dropped, 'reminder') + ' removed because the time had passed.' : '');
+    offerUndo(msg, function () { restoreAll(snap); });
+  }
+  function dropBannerKey(key) {
+    bannerList().forEach(function (b) { if (b.dataset.key === key) dropBanner(b); });
+  }
+  // Shown when the app opens and when a new day starts (not on every change, so closing it keeps it closed).
+  function updateCarryBanner() {
+    var list = carryList();
+    dropBannerKey('carry');
+    if (!list.length) return;
+    addBanner({
+      tone: 'warn', icon: 'alert', key: 'carry', id: 'carry-banner',
+      title: plural(list.length, 'unfinished task') + ' from earlier days',
+      text: 'Move ' + (list.length === 1 ? 'it' : 'them') + ' to today in one tap.',
+      actions: [bannerButton('Move to today', true, function () { carryOver(carryList()); })]
+    });
+  }
+
+  // Snooze: a new reminder 10 minutes or 1 hour from now, or tomorrow at 9:00 AM.
+  function snoozeReminder(kind) {
+    var d;
+    if (kind === 'tomorrow') { d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+    else d = new Date(Math.ceil((Date.now() + (kind === 'h1' ? 60 : 10) * 60000) / 60000) * 60000);
+    return localDateString(d) + 'T' + localTimeString(d);
+  }
+  function snoozeTask(task, kind) {
+    if (!task || task.done || !findTask(task.id)) return '';
+    var r = snoozeReminder(kind);
+    var wasAuto = isDefaultOrder(listmates(task, true));
+    task.reminder = r;
+    task.notified = false; // a new reminder
+    placeByPriority(task, 'adjust', wasAuto);
+    saveTasks();
+    renderAll();
+    checkReminders();
+    return r;
+  }
+  function snoozedText(r) {
+    return 'Snoozed to ' + (datePart(r) === todayString() ? '' : formatDayShort(datePart(r)) + ', ') + formatTime12(timePart(r)) + '.';
+  }
+  // The three Snooze buttons shown on an in-app "Overdue" message.
+  function snoozeButtons(task, ref) {
+    var nodes = [];
+    var label = el('span', 'banner-label');
+    label.textContent = 'Snooze';
+    nodes.push(label);
+    [['m10', '10 min'], ['h1', '1 hour'], ['tomorrow', 'Tomorrow']].forEach(function (p) {
+      nodes.push(bannerButton(p[1], false, function () {
+        var r = snoozeTask(task, p[0]);
+        dropBanner(ref.box);
+        if (r) toast(snoozedText(r), 'info');
+      }));
+    });
+    return nodes;
   }
 
   // ---------- Drawing one task row ----------
@@ -1337,6 +1660,25 @@
         renderAll();
       }
     });
+    var repeatPill = makePill({
+      text: task.repeat ? repeatLabel(task.repeat) : 'Repeat',
+      set: !!task.repeat,
+      inputType: 'repeat',
+      inputValue: task.repeat,
+      label: 'Repeat (optional)',
+      locked: task.date ? '' : REPEAT_NEEDS_DATE_MESSAGE,
+      sheetTitle: 'Repeat',
+      sub: function () { return 'When you tick it, the next one appears by itself.'; },
+      clearLabel: 'Remove repeat',
+      onChange: function (v) {
+        if (v && !task.date) { toast(REPEAT_NEEDS_DATE_MESSAGE); renderAll(); return; }
+        task.repeat = normalizeRepeat(v);
+        task.series = task.repeat ? (task.series || task.id) : task.series;
+        saveTasks();
+        renderAll();
+      },
+      onClear: function () { task.repeat = ''; saveTasks(); renderAll(); }
+    });
     var overdueBadge = el('span', 'overdue-badge');
     overdueBadge.textContent = 'Overdue';
     overdueBadge.hidden = true;
@@ -1345,6 +1687,10 @@
     meta.appendChild(picker);
     meta.appendChild(datePill.wrap);
     meta.appendChild(reminderPill.wrap);
+    meta.appendChild(repeatPill.wrap);
+    if (!task.done && task.date && task.date < renderedToday) {
+      meta.appendChild(makeButtonPill('Move to today', function () { carryOver([task]); }));
+    }
     if (!task.description) {
       meta.appendChild(makeButtonPill('Add description', function () { startDescEdit(); }));
     }
@@ -1369,17 +1715,24 @@
     li.paintRow = paintRow;
 
     check.addEventListener('change', function () {
-      task.done = check.checked;
-      saveTasks();
-      paintRow();
+      var res = setDone(task, check.checked);
+      if (res.spawned || filterActive()) renderAll(); else paintRow();
+      if (check.checked) offerUndo(doneMessage(res.spawned), function () { undoDone(task, res.spawned); });
     });
 
     var removing = false;
     del.addEventListener('click', function () {
       if (removing) return;
       removing = true;
+      var oldIndex = tasks.indexOf(task);
       tasks = tasks.filter(function (t) { return t.id !== task.id; });
       saveTasks();
+      offerUndo('Task deleted.', function () {
+        if (findTask(task.id)) return;
+        tasks.splice(Math.min(oldIndex, tasks.length), 0, task);
+        saveTasks();
+        renderAll();
+      });
       if (!motionAllowed()) { renderAll(); return; }
       // Slide the row out, then redraw. The task is already gone from the saved data.
       li.style.maxHeight = li.offsetHeight + 'px';
@@ -1478,6 +1831,60 @@
     emptyEl.hidden = tasks.length > 0;
   }
 
+  // ---------- Search and filter ----------
+  // Only hides tasks on screen; nothing is changed. While a search or filter is on, dragging is switched off
+  // (a drag in a partly hidden list could not know where the hidden tasks belong).
+  var filterMode = 'all';
+  var searchText = '';
+  var FILTERS = [['all', 'All'], ['todo', 'To do'], ['done', 'Done'], ['overdue', 'Overdue'], ['red', 'Red'], ['yellow', 'Yellow'], ['green', 'Green']];
+  function filterActive() { return filterMode !== 'all' || searchText !== ''; }
+  function taskVisible(t) {
+    if (searchText && (t.text + ' ' + t.description).toLowerCase().indexOf(searchText) === -1) return false;
+    switch (filterMode) {
+      case 'todo': return !t.done;
+      case 'done': return t.done;
+      case 'overdue': return isOverdue(t);
+      case 'red': case 'yellow': case 'green': return t.color === filterMode;
+      default: return true;
+    }
+  }
+  function paintFilterChips() {
+    Array.prototype.forEach.call(filterChips.children, function (b) {
+      var on = b.dataset.filter === filterMode;
+      b.classList.toggle('is-selected', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (searchClear) searchClear.hidden = searchInput.value === '';
+  }
+  if (filterChips && searchInput) {
+    FILTERS.forEach(function (f) {
+      var b = el('button', 'chip chip-' + f[0]);
+      b.type = 'button';
+      b.dataset.filter = f[0];
+      if (f[0] === 'red' || f[0] === 'yellow' || f[0] === 'green') {
+        var d = el('span', 'chip-dot dot-' + f[0]);
+        d.setAttribute('aria-hidden', 'true');
+        b.appendChild(d);
+      }
+      b.appendChild(document.createTextNode(f[1]));
+      b.addEventListener('click', function () { filterMode = f[0]; paintFilterChips(); renderAll(); });
+      filterChips.appendChild(b);
+    });
+    searchInput.addEventListener('input', function () {
+      searchText = searchInput.value.trim().toLowerCase();
+      paintFilterChips();
+      renderAll();
+    });
+    searchClear.addEventListener('click', function () {
+      searchInput.value = '';
+      searchText = '';
+      paintFilterChips();
+      renderAll();
+      searchInput.focus();
+    });
+    paintFilterChips();
+  }
+
   function byOrder(a, b) {
     return (a.order - b.order) || (tasks.indexOf(a) - tasks.indexOf(b));
   }
@@ -1496,8 +1903,13 @@
     var segments = [];
     for (var s = 0; s <= keys.length; s++) segments.push([]);
     var anyUndated = false;
+    var filtering = filterActive();
+    var shown = 0;
+    document.body.classList.toggle('no-sort', !canSort || filtering); // reordering is off while a filter hides tasks
 
     tasks.forEach(function (task) {
+      if (filtering && !taskVisible(task)) return;
+      shown++;
       if (task.date) {
         (datedBy[task.date] = datedBy[task.date] || []).push(task);
       } else {
@@ -1508,11 +1920,13 @@
 
     for (var k = 0; k <= keys.length; k++) {
       // Undated tasks: one list per gap, so they can be dropped above, between or below the date groups.
-      if (anyUndated) listEl.appendChild(renderFloatingSegment(k, segments[k].sort(byOrder), slotForSegment(k, keys)));
-      if (k < keys.length) listEl.appendChild(renderDateGroup(keys[k], datedBy[keys[k]].sort(byOrder)));
+      if (anyUndated && !(filtering && !segments[k].length)) listEl.appendChild(renderFloatingSegment(k, segments[k].sort(byOrder), slotForSegment(k, keys)));
+      if (k < keys.length && datedBy[keys[k]]) listEl.appendChild(renderDateGroup(keys[k], datedBy[keys[k]].sort(byOrder)));
     }
 
     updateEmpty();
+    if (filterBar) filterBar.hidden = tasks.length === 0;
+    if (noMatchEl) noMatchEl.hidden = !(filtering && tasks.length && !shown);
   }
 
   function renderDateGroup(date, group) {
@@ -1559,7 +1973,7 @@
   // Dated groups only reorder inside themselves. All the "Anytime" lists share one group name,
   // so an undated task can be dragged from any of them into any other.
   function makeSortable(list, groupName) {
-    if (!canSort) return;
+    if (!canSort || filterActive()) return;
     sortables.push(Sortable.create(list, {
       group: groupName,
       draggable: '.task',
@@ -1618,7 +2032,7 @@
     if (!booted) return;
 
     // A new day started while the app was open: refresh the "Today" heading and the earliest allowed date.
-    if (todayString() !== renderedToday) { renderAll(); renderDraftControls(); }
+    if (todayString() !== renderedToday) { renderAll(); renderDraftControls(); updateCarryBanner(); }
 
     var now = Date.now();
     var changed = false;
@@ -1654,39 +2068,8 @@
 
     if (changed) saveTasks();
     showMissedOverdue(missed);
-    checkDigestsWeb(now);
 
     Array.prototype.forEach.call(listEl.querySelectorAll('.task'), function (li) { li.paintRow(); });
-  }
-
-  // Web version: the same daily notices, shown while the page is open (a web page cannot wake itself up when closed).
-  var DIGEST_SHOWN_KEY = 'todo-digest-shown';
-  var DIGEST_LATE_MS = 30 * 60 * 1000;
-  function checkDigestsWeb(now) {
-    if (isNativeApp || notifyMuted() || !notificationsSupported() || Notification.permission !== 'granted') return;
-    var shown = [];
-    try { shown = JSON.parse(localStorage.getItem(DIGEST_SHOWN_KEY) || '[]'); } catch (e) { shown = []; }
-    if (!Array.isArray(shown)) shown = [];
-    var today = todayString();
-    var tomorrow = new Date(dayStart(today) + 36 * 3600000);
-    var tomorrowStr = tomorrow.getFullYear() + '-' + pad2(tomorrow.getMonth() + 1) + '-' + pad2(tomorrow.getDate());
-    var todo = [];
-    [[today, 'today'], [tomorrowStr, 'tomorrow']].forEach(function (p) {
-      var k = p[0] + '|' + p[1];
-      if (shown.indexOf(k) !== -1) return;
-      var at = digestAt(p[0], p[1]);
-      if (now < at || now - at > DIGEST_LATE_MS) return; // only around its time: a notice from hours ago is just noise
-      var info = digestText(p[0], p[1]);
-      if (!info) return;
-      todo.push({ key: k, info: info });
-    });
-    if (!todo.length) return;
-    todo.forEach(function (x) { shown.push(x.key); });
-    try { localStorage.setItem(DIGEST_SHOWN_KEY, JSON.stringify(shown.slice(-30))); } catch (e) { /* ignore */ }
-    todo.forEach(function (x) {
-      addBanner({ tone: 'info', icon: 'bell', key: 'digest-' + x.key, title: x.info.title, text: x.info.body });
-      showSystemNotification(x.info.title, x.info.body, 'digest-' + x.key).catch(function () { /* the banner already showed it */ });
-    });
   }
 
   // If two tabs are open, only the first one to claim a reminder shows it.
@@ -1702,28 +2085,24 @@
     return true;
   }
 
-  function fireOverdue(task, noBanner) {
-    // 1) In-app message: always works while the app is open.
-    if (!noBanner) addBanner({ tone: 'overdue', key: 'overdue-' + task.id, title: 'Overdue', text: firstLine(task.text, 80) + ' \u00b7 was due ' + deadlineLabel(task) });
+  function overdueBanner(task) {
+    var ref = { box: null };
+    ref.box = addBanner({
+      tone: 'overdue', key: 'overdue-' + task.id, title: 'Overdue',
+      text: firstLine(task.text, 80) + ' \u00b7 was due ' + deadlineLabel(task),
+      actions: snoozeButtons(task, ref)
+    });
+  }
 
-    // 2) System notification on the web, if permission was granted and notifications are on. Delivery is not guaranteed.
-    //    (The Android app does not need this: the phone's own alarm shows the notification.)
-    if (!isNativeApp && notificationsSupported() && Notification.permission === 'granted' && !notifyMuted()) {
-      showSystemNotification('Overdue: ' + task.text, 'Was due ' + deadlineLabel(task), 'task-' + task.id)
-        .then(function () {
-          if (lastNotifyError) { lastNotifyError = ''; refreshNotifyStatus(); }
-        })
-        .catch(function (e) {
-          lastNotifyError = errText(e);
-          refreshNotifyStatus();
-        });
-    }
+  // The in-app message. (The system notification comes from the phone's own alarm in the Android app.)
+  function fireOverdue(task, noBanner) {
+    if (!noBanner) overdueBanner(task);
   }
 
   function showMissedOverdue(missed) {
     if (!missed.length) return;
     if (missed.length === 1) {
-      addBanner({ tone: 'overdue', key: 'overdue-' + missed[0].id, title: 'Overdue', text: firstLine(missed[0].text, 80) + ' \u00b7 was due ' + deadlineLabel(missed[0]) });
+      overdueBanner(missed[0]);
       return;
     }
     var names = missed.slice(0, 3).map(function (t) { return '"' + firstLine(t.text, 30) + '"'; }).join(', ');
@@ -1734,9 +2113,13 @@
   // Phones slow down timers in background tabs, so also check whenever you come back.
   function onResume() {
     handleSettingsReturn();
-    checkReminders();
+    pullWidgetToggles().then(function () {
+      checkReminders();
+      scheduleNativeSync();
+    });
     refreshNotifyStatus();
-    scheduleNativeSync();
+    refreshHealth();
+    maybeAutoBackup();
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) onResume(); });
   window.addEventListener('focus', onResume);
@@ -1781,13 +2164,29 @@
     );
   }
 
+  // The Snooze buttons on an overdue notification. Registered once; if the phone refuses, notifications just have no buttons.
+  var actionsPromise = null;
+  function ensureActionTypes() {
+    if (!LN || typeof LN.registerActionTypes !== 'function') return Promise.resolve(false);
+    if (!actionsPromise) {
+      actionsPromise = LN.registerActionTypes({
+        types: [{ id: ACTION_TYPE_ID, actions: [
+          { id: 'snooze10', title: 'Snooze 10m' },
+          { id: 'snooze60', title: 'Snooze 1h' },
+          { id: 'snoozeTomorrow', title: 'Tomorrow' }
+        ] }]
+      }).then(function () { return true; }, function () { return false; });
+    }
+    return actionsPromise;
+  }
+
   function nativeBody(task) {
     var body = 'Was due ' + deadlineLabel(task);
     if (task.description) body += ' · ' + firstLine(task.description, 100);
     return body;
   }
 
-  function buildNativeNotification(task, due, key, channelOk, exactOk) {
+  function buildNativeNotification(task, due, key, channelOk, exactOk, actionsOk) {
     var n = {
       id: task.nid,
       title: 'Overdue: ' + task.text,
@@ -1799,6 +2198,7 @@
       isExactNotification: exactOk
     };
     if (channelOk) n.channelId = CHANNEL_ID;
+    if (actionsOk) n.actionTypeId = ACTION_TYPE_ID;
     if (task.description) n.largeBody = task.description;
     return n;
   }
@@ -1813,12 +2213,32 @@
     var list = tasks.filter(function (t) {
       return t.date && isDateString(t.date) && dayStart(t.date) >= from && dayStart(t.date) <= from + 4 * 86400000;
     }).sort(function (a, b) { return (a.order - b.order) || (tasks.indexOf(a) - tasks.indexOf(b)); })
-      .map(function (t) { return { d: t.date, t: firstLine(t.text, 120), x: t.done ? 1 : 0 }; });
+      .map(function (t) { return { i: t.id, d: t.date, t: firstLine(t.text, 120), x: t.done ? 1 : 0 }; });
     var json = JSON.stringify(list);
     if (json === lastWidgetJson) return;
     try {
       AppSettings.setWidgetTasks({ tasks: json }).then(function () { lastWidgetJson = json; }, function () { /* no widget support in this build */ });
     } catch (e) { /* ignore */ }
+  }
+
+  // Tapping a task on the home-screen widget ticks or unticks it there at once; the app picks the change up here.
+  function pullWidgetToggles() {
+    if (!isNativeApp || !AppSettings || typeof AppSettings.takeWidgetToggles !== 'function' || !booted) return Promise.resolve();
+    return AppSettings.takeWidgetToggles().then(function (r) {
+      var list;
+      try { list = JSON.parse((r && r.toggles) || '[]'); } catch (e) { list = []; }
+      if (!Array.isArray(list) || !list.length) return;
+      var changed = false;
+      list.forEach(function (x) {
+        var t = x && typeof x.i === 'string' ? findTask(x.i) : null;
+        if (!t) return;
+        var want = x.x === 1;
+        if (t.done === want) return;
+        setDone(t, want);
+        changed = true;
+      });
+      if (changed) renderAll();
+    }, function () { /* an older build without the widget: nothing to pick up */ });
   }
 
   var widgetAddBtn = document.getElementById('widget-add');
@@ -1874,10 +2294,11 @@
       // Never ask for permission from here: that only happens when you press "Enable notifications".
       if (!perm || perm.display !== 'granted') return null;
       var muted = notifyMuted();
-      return Promise.all([ensureChannel(), exactAlarmsAllowed(), LN.getPending()]).then(function (r) {
+      return Promise.all([ensureChannel(), exactAlarmsAllowed(), LN.getPending(), ensureActionTypes()]).then(function (r) {
         var channelOk = r[0];
         var exactOk = r[1];
         var pending = (r[2] && r[2].notifications) || [];
+        var actionsOk = r[3];
         var now = Date.now();
 
         var desired = {};
@@ -1886,9 +2307,9 @@
           if (muted || (!t.reminder && !t.date) || t.done || t.notified) return;
           var due = deadlineMs(t);
           if (isNaN(due) || due <= now + 2000) return;
-          var key = [t.id, t.reminder, t.date, t.text, t.description].join('|');
+          var key = [t.id, t.reminder, t.date, t.text, t.description, actionsOk ? 'a1' : ''].join('|');
           desired[t.nid] = key;
-          list.push(buildNativeNotification(t, due, key, channelOk, exactOk));
+          list.push(buildNativeNotification(t, due, key, channelOk, exactOk, actionsOk));
         });
 
         // Daily notices: "N tasks due tomorrow" the evening before and "N tasks due today" in the morning.
@@ -1932,29 +2353,9 @@
     });
   }
 
-  // ---------- Notifications: what the app can really do ----------
-  function notificationsSupported() {
-    return 'Notification' in window;
-  }
-
-  function getSwRegistration() {
-    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) return Promise.resolve(null);
-    return navigator.serviceWorker.getRegistration()
-      .then(function (reg) { return (reg && reg.active && reg.showNotification) ? reg : null; })
-      .catch(function () { return null; });
-  }
-
-  // Web: shows a system notification. Phones only allow this through the service worker,
-  // so that is tried first; the plain page API is the fallback (desktop browsers).
-  function showSystemNotification(title, body, tag) {
-    var options = { body: body, icon: 'icon-192.png', tag: tag }; // same tag = replaces, never duplicates
-    return getSwRegistration().then(function (reg) {
-      if (reg) return reg.showNotification(title, options);
-      return new Promise(function (resolve, reject) {
-        try { new Notification(title, options); resolve(); } catch (e) { reject(e); }
-      });
-    });
-  }
+  // ---------- Notifications ----------
+  // Reminders come from the Android app, through the phone's own alarm system. The web version has no
+  // notifications: it only shows the messages inside the page while it is open.
 
   // The bell switch in the top corner. It is ON when the phone allows notifications for the app and you have not
   // turned them off here. Turning it off keeps the permission but stops the app from sending alerts
@@ -1972,17 +2373,13 @@
     } catch (e) { /* the choice just will not be remembered */ }
   }
 
-  // 'granted' | 'denied' | 'default' (not asked yet) | 'unsupported' | 'error'
+  // 'granted' | 'denied' | 'default' (not asked yet) | 'unsupported' (web) | 'error'
   function notifyPermission() {
-    if (isNativeApp) {
-      return LN.checkPermissions().then(function (p) {
-        var d = p && p.display;
-        return d === 'granted' ? 'granted' : (d === 'denied' ? 'denied' : 'default');
-      }, function () { return 'error'; });
-    }
-    if (!notificationsSupported() || window.isSecureContext === false) return Promise.resolve('unsupported');
-    var p = Notification.permission;
-    return Promise.resolve(p === 'granted' ? 'granted' : (p === 'denied' ? 'denied' : 'default'));
+    if (!isNativeApp) return Promise.resolve('unsupported');
+    return LN.checkPermissions().then(function (p) {
+      var d = p && p.display;
+      return d === 'granted' ? 'granted' : (d === 'denied' ? 'denied' : 'default');
+    }, function () { return 'error'; });
   }
 
   function refreshNotifyStatus() {
@@ -1996,18 +2393,24 @@
       notifyToggle.title = lastNotifyError ? 'Notifications: problem (' + lastNotifyError + ')'
         : on ? 'Notifications are on. Tap to turn them off.'
         : p === 'denied' ? 'Notifications are blocked in your phone settings.'
-        : p === 'unsupported' ? 'Notifications are not available here.'
+        : p === 'unsupported' ? 'Notifications work in the Android app.'
         : 'Notifications are off. Tap to turn them on.';
     });
   }
 
   // When the phone no longer shows its permission box, the only way is its settings screen.
-  // One message with an "Open settings" button (Android app); it replaces any earlier copy instead of piling up.
-  var MANUAL_SETTINGS_TEXT = 'Android will not show the permission box again. Open your phone\u2019s Settings \u2192 Apps \u2192 Cheqlist \u2192 Notifications, turn them on, then come back.';
+  // One message with an "Open settings" button; it replaces any earlier copy instead of piling up.
+  var MANUAL_SETTINGS_TEXT = 'Android will not show the permission box again. Open your phone’s Settings → Apps → Cheqlist → Notifications, turn them on, then come back.';
   var waitingForSettings = false;
 
   function removeBlockedBanner() {
     dropBanner(document.getElementById('notify-help'));
+  }
+
+  function openPhoneNotificationSettings(onFail) {
+    waitingForSettings = true;
+    var failed = function () { waitingForSettings = false; onFail(); };
+    try { AppSettings.openNotificationSettings().catch(failed); } catch (e) { failed(); }
   }
 
   function showBlockedBanner() {
@@ -2017,19 +2420,15 @@
     if (isNativeApp && AppSettings) {
       text = 'Turn them on in your phone settings: tap Open settings, switch Notifications on, then come back.';
       actions.push(bannerButton('Open settings', true, function () {
-        waitingForSettings = true;
-        var failed = function () {
-          waitingForSettings = false;
+        openPhoneNotificationSettings(function () {
           var t = box.querySelector('.banner-text');
           if (t) t.textContent = MANUAL_SETTINGS_TEXT;
           var row = box.querySelector('.banner-actions');
           if (row) row.remove();
-        };
-        try { AppSettings.openNotificationSettings().catch(failed); } catch (e) { failed(); }
+        });
       }));
     } else {
-      text = isNativeApp ? MANUAL_SETTINGS_TEXT
-        : 'They are blocked for this site. Allow them in your browser\u2019s site settings, then reload.';
+      text = MANUAL_SETTINGS_TEXT;
     }
     box = addBanner({ tone: 'warn', icon: 'bellOff', id: 'notify-help', key: 'notify-help', first: true, title: 'Notifications are off', text: text, actions: actions });
   }
@@ -2049,7 +2448,7 @@
 
   function notifyChanged() {
     scheduleNativeSync();
-    return refreshNotifyStatus();
+    return refreshNotifyStatus().then(refreshHealth);
   }
 
   // Runs only when you tap the switch. The app never asks on its own.
@@ -2061,7 +2460,7 @@
         if (!turnOff && isNativeApp) askExactAlarms();
         return notifyChanged();
       }
-      if (p === 'unsupported') { toast('Notifications are not available in this browser. Alerts still appear inside the app.', 'info'); return refreshNotifyStatus(); }
+      if (p === 'unsupported') { toast('Notifications work in the Android app. Alerts still appear inside this page while it is open.', 'info'); return refreshNotifyStatus(); }
       // Not asked yet, or denied before: always ask again. If the phone has stopped showing its permission box
       // (it only allows that a couple of times), the answer comes back "denied" at once and we explain where to turn it on.
       return requestNotificationPermission();
@@ -2079,23 +2478,13 @@
   }
 
   function requestNotificationPermission() {
-    if (isNativeApp) {
-      return LN.requestPermissions().then(function (r) {
-        return afterPermissionAnswer(r && r.display);
-      }, function (e) {
-        lastNotifyError = errText(e);
-        return refreshNotifyStatus();
-      });
-    }
-    try {
-      return Promise.resolve(Notification.requestPermission()).then(afterPermissionAnswer, function (e) {
-        lastNotifyError = errText(e);
-        return refreshNotifyStatus();
-      });
-    } catch (e) {
+    if (!isNativeApp) return Promise.resolve();
+    return LN.requestPermissions().then(function (r) {
+      return afterPermissionAnswer(r && r.display);
+    }, function (e) {
       lastNotifyError = errText(e);
       return refreshNotifyStatus();
-    }
+    });
   }
 
   // Android 12+ can switch exact alarms off per app; if so, ask once (it opens the phone's own setting).
@@ -2108,13 +2497,99 @@
 
   if (notifyToggle) notifyToggle.addEventListener('click', onNotifyToggle);
 
-  // Web: keep the status line right if you change the permission in browser settings.
-  if (!isNativeApp && navigator.permissions && navigator.permissions.query) {
-    try {
-      navigator.permissions.query({ name: 'notifications' }).then(function (status) {
-        status.onchange = refreshNotifyStatus;
-      }).catch(function () { /* not supported: focus/visibility checks still update it */ });
-    } catch (e) { /* ignore */ }
+  // ---------- Reminder check (Android app) ----------
+  // Shows, in plain words, the three phone settings that decide whether a reminder really arrives, with a button
+  // to fix each one, and a test reminder that arrives in ten seconds.
+  var healthBox = document.getElementById('health');
+  var healthList = document.getElementById('health-list');
+  var healthBadge = document.getElementById('health-badge');
+  var healthTest = document.getElementById('health-test');
+  var healthMsg = document.getElementById('health-msg');
+
+  function setHealthMessage(text, isError) {
+    if (!healthMsg) return;
+    healthMsg.textContent = text;
+    healthMsg.classList.toggle('is-error', isError === true);
+    healthMsg.classList.toggle('is-ok', !!text && !isError);
+  }
+
+  function healthRows() {
+    var rows = [];
+    var tasksDone = [];
+    tasksDone.push(notifyPermission().then(function (p) {
+      var muted = notifyMuted();
+      if (p === 'granted' && !muted) rows[0] = { label: 'Notifications', state: 'ok', text: 'Allowed' };
+      else if (p === 'granted') rows[0] = { label: 'Notifications', state: 'warn', text: 'Switched off with the bell at the top', button: 'Turn on', run: function () { setNotifyMuted(false); return notifyChanged(); } };
+      else if (p === 'denied') rows[0] = { label: 'Notifications', state: 'bad', text: 'Blocked in your phone settings', button: 'Open settings', run: function () { openPhoneNotificationSettings(function () { toast(MANUAL_SETTINGS_TEXT, 'info'); }); } };
+      else rows[0] = { label: 'Notifications', state: 'warn', text: 'Not allowed yet', button: 'Allow', run: function () { return requestNotificationPermission(); } };
+    }));
+    tasksDone.push(LN.checkExactNotificationSetting().then(function (r) {
+      if (!r || r.exact_alarm !== 'denied') rows[1] = { label: 'Exact alarms', state: 'ok', text: 'Allowed: reminders arrive on the minute' };
+      else rows[1] = { label: 'Exact alarms', state: 'bad', text: 'Not allowed: reminders can be several minutes late', button: 'Allow', run: function () { return LN.changeExactNotificationSetting().then(scheduleNativeSync, function () { /* ignore */ }); } };
+    }, function () { rows[1] = { label: 'Exact alarms', state: 'ok', text: 'Allowed' }; }));
+    if (AppSettings && typeof AppSettings.batteryStatus === 'function') {
+      tasksDone.push(AppSettings.batteryStatus().then(function (r) {
+        if (r && r.ignoring) rows[2] = { label: 'Battery', state: 'ok', text: 'Unrestricted: the phone will not stop reminders' };
+        else rows[2] = { label: 'Battery', state: 'warn', text: 'Restricted: some phones stop reminders to save battery', button: 'Allow', run: function () { return AppSettings.openBatterySettings(); } };
+      }, function () { /* no row */ }));
+    }
+    return Promise.all(tasksDone).then(function () { return rows.filter(function (r) { return r; }); });
+  }
+
+  function refreshHealth() {
+    if (!healthBox || !isNativeApp || !healthList) return Promise.resolve();
+    return healthRows().then(function (rows) {
+      healthList.textContent = '';
+      var attention = false;
+      rows.forEach(function (r) {
+        if (r.state !== 'ok') attention = true;
+        var li = el('li', 'health-row is-' + r.state);
+        var dot = el('span', 'health-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        var body = el('span', 'health-text');
+        var name = el('strong');
+        name.textContent = r.label;
+        var status = el('span', 'health-status');
+        status.textContent = r.text;
+        body.appendChild(name);
+        body.appendChild(status);
+        li.appendChild(dot);
+        li.appendChild(body);
+        if (r.button) {
+          var b = el('button', 'notify-btn health-fix');
+          b.type = 'button';
+          b.textContent = r.button;
+          b.addEventListener('click', function () {
+            Promise.resolve().then(r.run).then(function () { setTimeout(refreshHealth, 600); }, function () { /* the phone's own screen shows the result */ });
+          });
+          li.appendChild(b);
+        }
+        healthList.appendChild(li);
+      });
+      if (healthBadge) healthBadge.hidden = !attention;
+    }, function () { /* leave the list as it was */ });
+  }
+
+  if (healthBox && isNativeApp) {
+    healthBox.hidden = false;
+    healthBox.addEventListener('toggle', function () { if (healthBox.open) refreshHealth(); });
+    if (healthTest) healthTest.addEventListener('click', function () {
+      setHealthMessage('', false);
+      LN.checkPermissions().then(function (perm) {
+        if (!perm || perm.display !== 'granted') { setHealthMessage('Allow notifications first (see the line above).', true); return null; }
+        return Promise.all([ensureChannel(), exactAlarmsAllowed()]).then(function (r) {
+          var n = {
+            id: TEST_NOTIFICATION_ID, title: 'Test reminder', body: 'Reminders are working on this phone.',
+            schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true },
+            smallIcon: 'ic_stat_todo', iconColor: '#3B6CF6', isExactNotification: r[1]
+          };
+          if (r[0]) n.channelId = CHANNEL_ID;
+          return LN.schedule({ notifications: [n] }).then(function () {
+            setHealthMessage('A test reminder will arrive in about 10 seconds. For the real test, lock your phone and wait.', false);
+          });
+        });
+      }).catch(function (e) { setHealthMessage('Could not schedule the test (' + errText(e) + ').', true); });
+    });
   }
 
   // ---------- Light / dark theme ----------
@@ -2268,8 +2743,15 @@
         go(info);
       })
       .catch(function () {
-        if (fallback) go(fallback);
-        else { setUpdateMessage('Could not reach GitHub to start the download. Try again.', true); done(); }
+        // GitHub's web API may refuse while the plain release page still answers: ask that one before giving up.
+        probeLatestRelease().then(function (info) {
+          if (info.build <= currentBuild) { setUpdateMessage('Updates checked. You already have the latest version.', false); done(); return; }
+          latestKnown = info;
+          go(info);
+        }, function () {
+          if (fallback) go(fallback);
+          else { setUpdateMessage('Could not reach GitHub to start the download. Try again.', true); done(); }
+        });
       });
   }
 
@@ -2302,6 +2784,31 @@
   // Asks GitHub for the newest release every time the app is opened (and when it comes back from the
   // background, at most every 10 minutes). A newer version shows the notice at the top every time until installed.
   var lastUpdateCheck = 0;
+
+  // GitHub's release API allows only 60 anonymous requests an hour per network address, and a phone on mobile data
+  // shares that address with many others. The plain "latest release" web page has no such limit: the app asks the
+  // phone to read where it redirects to (it ends in the release tag, "android-v123") and builds the download link from that.
+  function probeLatestRelease() {
+    if (!AppSettings || typeof AppSettings.latestTag !== 'function') return Promise.reject(new Error('no probe'));
+    return AppSettings.latestTag({ url: 'https://github.com/' + UPDATE_REPO + '/releases/latest' }).then(function (r) {
+      var tag = r && r.tag;
+      var m = /^android-v(\d+)$/.exec(typeof tag === 'string' ? tag : '');
+      if (!m) throw new Error('no release tag');
+      return { build: parseInt(m[1], 10), url: 'https://github.com/' + UPDATE_REPO + '/releases/download/' + tag + '/cheqlist.apk', notes: '', date: '' };
+    });
+  }
+
+  function applyLatestRelease(info) {
+    updateRetries = 0;
+    if (info.build <= currentBuild) {
+      setUpdateMessage('Updates checked. You have the latest version' + (window.APP_VERSION ? ' (' + window.APP_VERSION + ')' : '') + '.', false);
+      return;
+    }
+    latestKnown = info;
+    showUpdateBanner(info);
+    setUpdateMessage('A newer version is available.', false);
+  }
+
   function checkForUpdate() {
     if (!isNativeApp || !currentBuild || typeof fetch !== 'function') return;
     lastUpdateCheck = Date.now();
@@ -2309,16 +2816,12 @@
     fetch('https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
       .then(function (r) { if (!r.ok) { var err = new Error('HTTP ' + r.status); err.status = r.status; throw err; } return r.json(); })
       .then(function (data) {
-        updateRetries = 0;
         var info = updateInfoFromRelease(data);
         if (!info) { setUpdateMessage('Could not read the latest release.', true); return; }
-        if (info.build <= currentBuild) {
-          setUpdateMessage('Updates checked. You have the latest version' + (window.APP_VERSION ? ' (' + window.APP_VERSION + ')' : '') + '.', false);
-          return;
-        }
-        latestKnown = info;
-        showUpdateBanner(info);
-        setUpdateMessage('A newer version is available.', false);
+        applyLatestRelease(info);
+      }, function (e) {
+        // The web API said no (a limit, or no connection): try the plain release page before reporting a problem.
+        return probeLatestRelease().then(applyLatestRelease, function () { throw e; });
       })
       .catch(function (e) {
         var missing = e && e.status === 404;
@@ -2432,6 +2935,121 @@
     });
   }
 
+  // ---------- Backup file (and the weekly automatic one) ----------
+  // The Android app saves a small .json file in the phone's Downloads folder, which stays even if the app is
+  // uninstalled. "Restore from file" reads such a file back (it goes through the same "Replace?" question as pasting).
+  var backupFileBtn = document.getElementById('backup-file');
+  var backupLoadBtn = document.getElementById('backup-load');
+  var backupPick = document.getElementById('backup-pick');
+  var autoBox = document.getElementById('auto-backup-box');
+  var autoToggle = document.getElementById('auto-backup-toggle');
+  var backupLast = document.getElementById('backup-last');
+
+  function lastBackupInfo() {
+    try {
+      var o = JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) || 'null');
+      return o && typeof o.at === 'number' && typeof o.name === 'string' ? o : null;
+    } catch (e) { return null; }
+  }
+  function autoBackupOn() {
+    try { return localStorage.getItem(AUTO_BACKUP_OFF_KEY) !== '1'; } catch (e) { return true; }
+  }
+  function canSaveBackupFile() {
+    return !!(isNativeApp && AppSettings && typeof AppSettings.saveBackup === 'function');
+  }
+  function paintBackupInfo() {
+    if (autoToggle) {
+      var on = autoBackupOn();
+      autoToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      autoToggle.classList.toggle('is-on', on);
+    }
+    if (!backupLast) return;
+    if (!canSaveBackupFile()) { backupLast.hidden = true; return; }
+    var last = lastBackupInfo();
+    backupLast.hidden = false;
+    backupLast.textContent = last
+      ? 'Last backup file: ' + (formatLongDate(new Date(last.at).toISOString()) || '') + ' (' + last.name + ' in Downloads).'
+      : 'No backup file saved yet.';
+  }
+
+  // Saves the tasks as a file. Returns a promise of true/false. `manual` = the person pressed the button (so say what happened).
+  function saveBackupFile(manual) {
+    if (!tasks.length) {
+      if (manual) setBackupMessage('There are no tasks to back up yet.', true);
+      return Promise.resolve(false);
+    }
+    var text = makeBackupText();
+    var name = 'Cheqlist-backup-' + todayString() + '.json';
+    if (canSaveBackupFile()) {
+      return AppSettings.saveBackup({ name: name, text: text }).then(function () {
+        try { localStorage.setItem(LAST_BACKUP_KEY, JSON.stringify({ at: Date.now(), name: name, count: tasks.length })); } catch (e) { /* ignore */ }
+        paintBackupInfo();
+        if (manual) setBackupMessage('Saved ' + name + ' in your Downloads folder (' + plural(tasks.length, 'task') + ').', false);
+        else toast('Weekly backup saved to your Downloads folder.', 'info');
+        return true;
+      }, function (e) {
+        if (manual) setBackupMessage('Could not save the backup file (' + errText(e) + '). Use "Copy backup" instead.', true);
+        return false;
+      });
+    }
+    try { // the web version: an ordinary file download
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      setBackupMessage('Backup file downloaded (' + plural(tasks.length, 'task') + ').', false);
+    } catch (e) {
+      setBackupMessage('Could not make a file here. Use "Copy backup" instead.', true);
+    }
+    return Promise.resolve(true);
+  }
+
+  var autoBackupBusy = false;
+  var lastAutoTry = 0;
+  function maybeAutoBackup() {
+    if (!canSaveBackupFile() || !booted || !autoBackupOn() || !tasks.length || autoBackupBusy) return;
+    var now = Date.now();
+    var last = lastBackupInfo();
+    if (last && now - last.at < BACKUP_EVERY_MS) return;
+    if (now - lastAutoTry < 3600000) return; // after a failure, try again at most once an hour
+    lastAutoTry = now;
+    autoBackupBusy = true;
+    saveBackupFile(false).then(function () { autoBackupBusy = false; }, function () { autoBackupBusy = false; });
+  }
+
+  if (backupFileBtn) backupFileBtn.addEventListener('click', function () { saveBackupFile(true); });
+  if (autoBox && canSaveBackupFile()) {
+    autoBox.hidden = false;
+    autoToggle.addEventListener('click', function () {
+      try {
+        if (autoBackupOn()) localStorage.setItem(AUTO_BACKUP_OFF_KEY, '1'); else localStorage.removeItem(AUTO_BACKUP_OFF_KEY);
+      } catch (e) { /* the choice just will not be remembered */ }
+      paintBackupInfo();
+      maybeAutoBackup();
+    });
+  }
+  if (backupLoadBtn && backupPick) {
+    backupLoadBtn.addEventListener('click', function () { backupPick.value = ''; backupPick.click(); });
+    backupPick.addEventListener('change', function () {
+      var file = backupPick.files && backupPick.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { setBackupMessage('That file is too big to be a backup.', true); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        backupText.value = String(reader.result || '');
+        backupRestore.click();
+      };
+      reader.onerror = function () { setBackupMessage('Could not read that file.', true); };
+      reader.readAsText(file);
+    });
+  }
+  paintBackupInfo();
+
   // ---------- Offline support (web only) ----------
   if (!isNativeApp && 'serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -2441,6 +3059,16 @@
         // Not available (for example, the page was opened as a plain file). The app still works.
       });
     });
+  }
+
+  function onNativeAction(ev) {
+    var kind = ev && SNOOZE_ACTIONS[ev.actionId];
+    if (!kind) return; // tapping the notification itself just opens the app
+    var extra = ev.notification && ev.notification.extra;
+    var task = extra && typeof extra.taskId === 'string' ? findTask(extra.taskId) : null;
+    if (!task) return;
+    var r = snoozeTask(task, kind);
+    if (r) toast(snoozedText(r), 'info');
   }
 
   // ---------- Start ----------
@@ -2470,14 +3098,28 @@
     tasks = loadTasks();
     if (needsMigrationSave && tasks.length) saveTasks(); // stores the added fields for older tasks
     booted = true;
+    if (!isNativeApp) { var bell = document.querySelector('.notify-wrap'); if (bell) bell.style.display = 'none'; } // reminders need the Android app
     renderDraftControls();
     renderAll();
     refreshNotifyStatus();
     checkReminders();
     scheduleNativeSync();
-    if (LN) ensureChannel();
+    if (LN) {
+      ensureChannel();
+      ensureActionTypes();
+      // The Snooze buttons on a notification: the phone brings the app forward and hands over which button was pressed.
+      try { LN.addListener('localNotificationActionPerformed', onNativeAction); } catch (e) { /* no buttons then */ }
+    }
+    pullWidgetToggles().then(function () { updateCarryBanner(); });
+    refreshHealth();
+    maybeAutoBackup();
     var updatesEl = document.getElementById('updates');
     if (updatesEl && isNativeApp && window.APP_VERSION) {
+      var sig = document.getElementById('signing-note');
+      if (sig && window.APP_SIGNING === 'shared') {
+        sig.textContent = 'This build is signed with the shared test key from the repository. See ANDROID-BUILD.md to switch to your own key.';
+        sig.hidden = false;
+      }
       document.getElementById('app-version').textContent = 'Cheqlist ' + window.APP_VERSION;
       setDateLine('app-date', 'Updated ', window.APP_BUILT_AT);
       renderNotes(document.getElementById('notes-current'), window.APP_NOTES);

@@ -385,8 +385,9 @@ summary:focus-visible {
 }
 
 /* ---------- Priority dots ---------- */
-.colors { display: inline-flex; gap: 6px; padding: 3px; }
+.colors { display: inline-flex; gap: 8px; padding: 3px; }
 .dot {
+  position: relative;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -881,7 +882,7 @@ body.no-sort .drag-handle { display: none; }
   font-weight: 600;
   animation: confirmIn 0.36s var(--spring) both;
 }
-.backup-msg.is-ok { background: color-mix(in srgb, var(--green) 16%, transparent); color: color-mix(in srgb, var(--green) 62%, var(--ink)); }
+.backup-msg.is-ok { background: color-mix(in srgb, var(--green) 16%, transparent); color: color-mix(in srgb, var(--green) 50%, var(--ink)); }
 .backup-msg.is-note { display: block; padding: 9px 14px; border-radius: 12px; font-weight: 600; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--ink); }
 .backup-msg.is-error { background: var(--danger-soft); color: var(--red); }
 
@@ -1270,3 +1271,158 @@ input, textarea, [contenteditable="true"] {
 /* A pill that needs something else first (a reminder needs a date): dimmed, and tapping it explains why */
 .pill.is-locked { opacity: 0.55; }
 .pill.is-locked:active { transform: none; }
+
+/* ---------- 1.36: search and filter ---------- */
+.filter-bar { margin: 14px 0 0; }
+.filter-bar[hidden], .backup-msg[hidden], .switch-row[hidden], .health[hidden], .no-match[hidden] { display: none !important; }
+.search-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-icon { position: absolute; left: 14px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+#search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 44px 0 42px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+#search-input::placeholder { color: var(--muted); opacity: 0.85; }
+#search-input:focus { outline: none; border-color: var(--accent); }
+#search-input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute;
+  right: 4px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.chips {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, transform 0.18s var(--spring);
+}
+.chip:active { transform: scale(0.95); }
+.chip.is-selected { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.chip-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.no-match { text-align: center; color: var(--muted); margin: 28px 0; }
+
+/* ---------- 1.36: undo button, snooze label, repeat sheet ---------- */
+.toast-action {
+  flex: none;
+  margin-left: 4px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.banner-label { align-self: center; font-size: 0.82rem; font-weight: 650; color: var(--muted); }
+.pill.kind-repeat::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3l3 3-3 3'/%3E%3Cpath d='M4 11V9a3 3 0 0 1 3-3h13'/%3E%3Cpath d='M7 21l-3-3 3-3'/%3E%3Cpath d='M20 13v2a3 3 0 0 1-3 3H4'/%3E%3C/svg%3E");
+}
+.sheet-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.sheet-option {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-option.is-selected { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.sheet-option:active { transform: scale(0.98); }
+.rep-custom[hidden], .sheet-list[hidden] { display: none; }
+.rep-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 18px 0 12px; font-weight: 650; }
+.rep-num { min-width: 92px; text-align: center; font-size: 1.3rem; font-weight: 800; }
+.rep-step {
+  width: 48px; height: 48px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.rep-unit { margin: 0 auto 6px; }
+
+/* ---------- 1.36: reminder check, backup switch ---------- */
+.health-badge {
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--red);
+  font-size: 0.74rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.health-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.health-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--well); }
+.health-dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--green); }
+.health-row.is-warn .health-dot { background: var(--yellow); }
+.health-row.is-bad .health-dot { background: var(--red); }
+.health-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.health-status { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.health-fix { min-height: 40px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+.switch-label { font-weight: 600; }
+.switch-row .notify-toggle .knob::before { display: none; }
+.backup-msg.is-note[hidden] { display: none !important; }
+
+/* ---------- 1.36: touch targets and keyboard focus ---------- */
+.chip:focus-visible, .sheet-option:focus-visible, .rep-step:focus-visible, .toast-action:focus-visible,
+#search-input:focus-visible, .search-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.delete-btn, .pill-x { min-width: 40px; min-height: 40px; }
+.pill { min-height: 36px; }
+
+/* A bigger tap area for the colour dots without changing how they look. */
+.dot::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+.overdue-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: 14px; }
+.backup-row .notify-btn { flex: 0 1 auto; max-width: 100%; }
+.rep-unit { flex-direction: row; display: flex; justify-content: center; gap: 8px; margin: 4px auto 0; }
+.rep-unit .tp-seg { min-width: 84px; min-height: 40px; background: var(--well); }
+.rep-unit .tp-seg.is-selected { background: var(--accent); }
+.rep-custom:not([hidden]) ~ .sheet-actions { display: none; }

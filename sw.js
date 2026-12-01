@@ -1,8 +1,8 @@
 // Service worker: saves the app's files on your device so it opens even with no internet.
-// It does NOT run reminders in the background. Reminders are still checked by the page itself.
+// It does not show notifications: reminders come from the Android app. The web page only shows its own messages.
 
 // If you change any app file, change this version number so phones pick up the new files.
-var CACHE_NAME = 'todo-checklist-v31';
+var CACHE_NAME = 'todo-checklist-v36';
 
 var APP_FILES = [
   './',
@@ -51,17 +51,6 @@ self.addEventListener('fetch', function (event) {
       return caches.match(req).then(function (hit) {
         return hit || caches.match('./index.html');
       });
-    })
-  );
-});
-
-// Tapping a reminder notification brings the app to the front.
-self.addEventListener('notificationclick', function (event) {
-  event.notification.close();
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-      if (list.length) return list[0].focus();
-      return self.clients.openWindow('./index.html');
     })
   );
 });
