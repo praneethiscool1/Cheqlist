@@ -14,46 +14,86 @@
 
 ---
 
-## What it does
+## Overview
 
-| | |
-|---|---|
-| **Days, not endless lists** | Tasks are grouped by date, so today is always on top and tomorrow is ready. |
-| **Smart order** | Tasks with a deadline come first (nearest first), then red, yellow, green, and no colour. Drag any task to arrange a day your own way. |
-| **Repeating tasks** | Every day, weekdays, week, month or a custom gap. Tick one and the next appears by itself. |
-| **Reminders that work** | Pick a date and a time with the roller picker. Overdue tasks are flagged, a notice arrives the evening before and the morning of a due day, and you can snooze from the notification. |
-| **Undo, search and filter** | Undo a delete or a tick, search your tasks, filter by to do, done, overdue or colour, and move unfinished tasks from earlier days to today in one tap. |
-| **Home-screen widget** | An optional widget shows today's tasks. Tap a task on it to tick it. Add it from inside the app. |
-| **Light and dark** | Follows your phone's theme. |
-| **Private by design** | No account and no servers. Everything is saved on your device. A weekly backup file goes to your Downloads folder, and you can restore from it. |
-| **Self-updating** | The Android app checks GitHub for new versions and offers a one-tap download. |
+Cheqlist is a personal to-do app built around **days**: tasks sit under the date they are for, today is always on top, and a reminder arrives when something is due. It is written in plain HTML, CSS and JavaScript and runs as a web app or as an Android app (an APK built automatically by GitHub Actions). There is no account and no server: your tasks are saved on your device.
 
-## Install
+## Features at a glance
 
-**Android:** open the [latest release](https://github.com/praneethiscool1/Cheqlist/releases/latest), download `cheqlist.apk`, and tap Install. Later versions install over the top and keep your tasks.
+- **Tasks by day**, with colour priority and drag-to-arrange
+- **Reminders** by date and time, including a notice the evening before and the morning of a due day
+- **Repeating tasks** (daily, weekdays, weekly, monthly, custom)
+- **Voice typing**: say a task or a description instead of typing it
+- **Undo**, **search** and **filter**, and one-tap **move to today**
+- **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
+- **Home-screen widget** where tapping a task ticks it
+- **Weekly backup file** in Downloads, with restore
+- **Self-updating** Android app, light and dark themes, no tracking
 
-**Web:** open the GitHub Pages site and use *Add to Home Screen*. The web version has no notifications (it only shows messages while the page is open). Reminders need the Android app.
+**Install:** open the [latest release](https://github.com/praneethiscool1/Cheqlist/releases/latest), download `cheqlist.apk` and tap Install. Later versions install over the top and keep your tasks.
+
+---
+
+## The details
+
+### Days, priority and order
+Tasks are grouped by date. Within a day, tasks with a reminder time come first (nearest first), then red, yellow, green and no colour. Drag any task to arrange the day your own way. Tap a task's name to rename it, and tap or add a description under it. A task with no date goes in the "Anytime" list.
+
+### Reminders
+Give a task a date and a time with the roller picker. On Android the reminder is scheduled with the phone's alarm system, so it arrives when the app is closed. Overdue tasks are flagged, and the app posts a notice the evening before and the morning of a due day. Notifications can be switched off with the bell at the top. The web version has no notifications: it only shows messages while the page is open.
+
+### Snooze
+A task reminder has three buttons: *Snooze 10m*, *Snooze 1h* and *Tomorrow* (09:00). The same choices appear on the in-app overdue message.
+
+### Repeating tasks
+Choose *Repeat*: every day, weekdays, week, month, or a custom gap (every 2 to 365 days, or 2 to 52 weeks). A repeating task needs a date. Tick it and the next copy appears by itself, with the same reminder time. Only one open copy exists at a time, and deleting it ends the series. A monthly task on the 31st lands on the last day of shorter months.
+
+### Voice typing
+For the times you cannot type (cooking, eating, walking):
+- A **microphone button** sits beside the task box. Tap it, speak, and the words appear in the box.
+- Under a **description** box (when you add a task, or when you tap *Add description* or an existing description) there is a **Speak** button that adds what you say at the cursor.
+- Tap it again to add more. Spoken text is placed where the cursor is and respects the length limits.
+
+In the Android app it opens the phone's own speech screen, so the app needs no microphone permission. It uses whatever speech service the phone has (normally Google's), in the phone's language. On the web it works only in browsers that provide speech recognition (such as Chrome); otherwise the button is hidden. Speech is turned into text by that service, not by Cheqlist.
+
+### Undo, search, filter and carry-over
+Deleting or ticking a task shows an **Undo** button for a few seconds. The search box finds words in task names and descriptions. Filters show *To do*, *Done*, *Overdue* or a colour. Unfinished tasks from earlier days are offered in a banner so you can **move them to today** in one tap, or one by one.
+
+### Home-screen widget
+An optional widget shows today's tasks. Tap a task to tick it; the app picks that up the next time it opens. Add it with the *Add widget* button in the app, or from your home screen's widgets list.
+
+### Backup and restore
+Once a week (and whenever you press the button) the app saves `Cheqlist-backup-YYYY-MM-DD.json` in your Downloads folder and keeps the newest 8. This needs Android 10 or newer. *Restore from file* loads a backup again, after asking you to confirm. There is also a copy-and-paste backup for any phone or the web. The weekly copy can be switched off.
+
+### Updates
+The Android app checks GitHub for a newer release and offers a one-tap download. If GitHub's API is busy it reads the release page instead, so the check keeps working. Updates need the repository to stay **public**.
+
+### Privacy
+Everything is stored on your device (browser or app storage). There is no account, analytics or server of ours. The only network use is the update check, and the speech service if you use voice typing.
+
+---
 
 ## How it is built
 
-Plain HTML, CSS and JavaScript, with no framework and no build step for the web app. The Android app wraps the same code with [Capacitor](https://capacitorjs.com), plus a small native plugin for notification settings, update links and the widget.
+Plain HTML, CSS and JavaScript with no framework and no build step for the web app. The Android app wraps the same code with [Capacitor](https://capacitorjs.com), plus a small native plugin for notification settings, update links, backup files, voice typing and the widget.
 
 ```
 index.html · style.css · script.js     the whole app
 sw.js · manifest.webmanifest           offline and installable web app
 scripts/build-android.js               prepares the Android project
-android-widget/ · android-res/         home-screen widget (Java and resources)
+android-widget/ · android-res/         widget, native plugin (Java) and resources
 .github/workflows/                     builds and publishes the APK
 release-notes.txt                      what's new, shown in the app
 ```
 
 ## Releasing
 
-Every push to `main` builds the APK on GitHub Actions and publishes it as release `android-v<run number>`. Installed apps read that release to find updates. The repository must stay **public** for the app to see releases without signing in. Signing keys live in GitHub Secrets and are never committed. See [ANDROID-BUILD.md](ANDROID-BUILD.md) for the full details.
+Every push to `main` (apart from edits to `.md` files) builds the APK on GitHub Actions and publishes it as release `android-v<run number>`. Installed apps read that release to find updates. The version name shown in the app is `1.<run number - 3>`. Signing keys live in GitHub Secrets and are never committed. See [ANDROID-BUILD.md](ANDROID-BUILD.md) for setup, the optional private signing key, and troubleshooting.
 
 ## Honest limits
 
-- Reminders on Android depend on the phone allowing notifications (and exact alarms, which the app asks for once).
+- Reminders on Android depend on the phone allowing notifications (and exact alarms, which the app asks for once). Some phone brands also stop apps in the background to save battery.
+- Voice typing needs a speech service on the phone (usually the Google app) and, for good accuracy, an internet connection. It adds one spoken phrase per tap, and it may stop after a long pause.
 - Data lives only on your device. Use *Backup and restore* before changing phones.
 
 ---

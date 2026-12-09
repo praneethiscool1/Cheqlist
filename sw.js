@@ -2,7 +2,7 @@
 // It does not show notifications: reminders come from the Android app. The web page only shows its own messages.
 
 // If you change any app file, change this version number so phones pick up the new files.
-var CACHE_NAME = 'todo-checklist-v36';
+var CACHE_NAME = 'todo-checklist-v37';
 
 var APP_FILES = [
   './',

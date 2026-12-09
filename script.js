@@ -560,7 +560,8 @@
     bell: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     bellOff: '<path d="M6 16v-5a6 6 0 0 1 .8-3M9.5 4.7A6 6 0 0 1 18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16"/>',
     download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19.5h14"/>',
-    close: '<path d="M7 7l10 10M17 7L7 17"/>'
+    close: '<path d="M7 7l10 10M17 7L7 17"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'
   };
   function icon(name) {
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -573,6 +574,106 @@
     svg.setAttribute('aria-hidden', 'true');
     svg.innerHTML = ICONS[name] || ICONS.alert;
     return svg;
+  }
+
+  // ---------- Voice typing for descriptions ----------
+  // A "Speak" button that only appears while a description box is open. On Android it opens the phone's own
+  // speech screen (no extra permission) and puts what you said into the box. On the web it uses the browser's
+  // speech recognition when the browser has it; otherwise the button is simply not shown.
+  var WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  function voiceAvailable() {
+    if (isNativeApp) return !!(AppSettings && typeof AppSettings.listen === 'function');
+    return !!WebSpeech;
+  }
+
+  // Resolves with the spoken text ('' when nothing was said or the speech screen was closed).
+  function listenOnce() {
+    if (isNativeApp) {
+      return AppSettings.listen().then(function (r) { return r && typeof r.text === 'string' ? r.text : ''; });
+    }
+    return new Promise(function (resolve, reject) {
+      var rec;
+      var heard = '';
+      try {
+        rec = new WebSpeech();
+        rec.lang = navigator.language || 'en-US';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = function (e) {
+          try { heard = e.results[0][0].transcript || ''; } catch (err) { heard = ''; }
+        };
+        rec.onerror = function (e) { reject(new Error((e && e.error) || 'error')); };
+        rec.onend = function () { resolve(heard); };
+        rec.start();
+      } catch (err) { reject(err); }
+    });
+  }
+
+  // Puts spoken text into a description box at the cursor (or over the selection), with sensible spacing, keeping to the
+  // length limit. Returns true when something was added.
+  function insertSpoken(area, text) {
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!text) return false;
+    var v = area.value;
+    var start = typeof area.selectionStart === 'number' ? area.selectionStart : v.length;
+    var end = typeof area.selectionEnd === 'number' ? area.selectionEnd : start;
+    if (start > end) { var swap = start; start = end; end = swap; }
+    var before = v.slice(0, start);
+    var after = v.slice(end);
+    if (before && !/\s$/.test(before)) text = ' ' + text;
+    if (after && !/^\s/.test(after)) text += ' ';
+    var limit = area.maxLength > 0 ? area.maxLength : DESC_MAX;
+    var room = limit - before.length - after.length;
+    var full = false;
+    if (room <= 0) return 'full';
+    if (text.length > room) { text = text.slice(0, room); full = true; }
+    area.value = before + text + after;
+    var caret = before.length + text.length;
+    try { area.setSelectionRange(caret, caret); } catch (e) { /* not needed */ }
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    return full ? 'full' : true;
+  }
+
+  function voiceErrorText(err) {
+    var m = String((err && err.message) || err || '');
+    if (/no_speech_service|service-not-allowed|not-allowed|audio-capture/i.test(m)) return 'Voice typing is not available here. Check that the phone\'s speech service and microphone are allowed.';
+    return 'Voice typing did not work. Try again.';
+  }
+
+  // Returns the Speak button for a description box, or null when this device cannot do voice typing.
+  // what: the words for the screen reader ('the description', 'the task'); compact: icon only (used beside the task box).
+  function makeMicButton(area, what, compact) {
+    if (!voiceAvailable()) return null;
+    var b = el('button', 'mic-btn' + (compact ? ' is-compact' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Speak ' + what);
+    b.title = 'Speak instead of typing';
+    var label = el('span', 'mic-label');
+    label.textContent = 'Speak';
+    b.appendChild(icon('mic'));
+    b.appendChild(label);
+    var busy = false;
+    b.addEventListener('click', function () {
+      if (busy) return;
+      busy = true;
+      b.classList.add('is-listening');
+      b.setAttribute('aria-busy', 'true');
+      label.textContent = 'Listening…';
+      b.setAttribute('aria-label', 'Listening');
+      Promise.resolve().then(listenOnce).then(function (text) {
+        var r = insertSpoken(area, text);
+        if (r === 'full') toast('The box is full, so the rest was left out.', 'info');
+      }, function (err) {
+        toast(voiceErrorText(err), 'warn');
+      }).then(function () {
+        busy = false;
+        b.classList.remove('is-listening');
+        b.removeAttribute('aria-busy');
+        label.textContent = 'Speak';
+        b.setAttribute('aria-label', 'Speak ' + what);
+      });
+    });
+    return b;
   }
 
   var MAX_VISIBLE_BANNERS = 3;
@@ -1204,6 +1305,18 @@
   var newColorPicker = makeColorPicker(null, function (color) { draft.color = color; });
   newColorSlot.appendChild(newColorPicker);
 
+  // Voice typing beside the task box, and under the description box (shown only while that box is open).
+  var taskMic = makeMicButton(taskInput, 'the task name', true);
+  if (taskMic) taskInput.insertAdjacentElement('afterend', taskMic);
+  var descMic = makeMicButton(descInput, 'the description', false);
+  var descMicRow = null;
+  if (descMic) {
+    descMicRow = el('div', 'mic-row');
+    descMicRow.hidden = true;
+    descMicRow.appendChild(descMic);
+    descInput.insertAdjacentElement('afterend', descMicRow);
+  }
+
   var descButton = makeButtonPill('Add description', function () {
     descInput.hidden = !descInput.hidden;
     if (!descInput.hidden) descInput.focus();
@@ -1217,6 +1330,7 @@
     descButton.textContent = descInput.hidden ? (has ? 'Edit description' : 'Add description') : 'Hide description';
     descButton.classList.toggle('is-set', has);
     descButton.setAttribute('aria-expanded', descInput.hidden ? 'false' : 'true');
+    if (descMicRow) descMicRow.hidden = descInput.hidden;
   }
 
   function renderDraftControls() {
@@ -1791,6 +1905,8 @@
       var cancel = el('button', 'desc-cancel');
       cancel.type = 'button';
       cancel.textContent = 'Cancel';
+      var mic = makeMicButton(area, 'the description', false);
+      if (mic) { mic.classList.add('in-actions'); actions.appendChild(mic); }
       actions.appendChild(save);
       actions.appendChild(cancel);
       box.appendChild(area);

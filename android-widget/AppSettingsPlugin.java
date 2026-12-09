@@ -1,6 +1,8 @@
 package __PACKAGE__;
 
+import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -14,11 +16,15 @@ import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
+
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.OutputStream;
@@ -34,6 +40,41 @@ public class AppSettingsPlugin extends Plugin {
 
     private static final String BACKUP_PREFIX = "Cheqlist-backup-";
     private static final int BACKUPS_KEPT = 8;
+
+    /**
+     * Voice typing: opens the phone's own speech screen, waits for one spoken phrase and returns it as text.
+     * No microphone permission is needed in this app because the speech screen belongs to the phone's speech service.
+     * Resolves with an empty text when the screen is closed or nothing was understood.
+     */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now");
+            // A hint that lets a short pause happen without cutting you off (the speech service may ignore it).
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+            startActivityForResult(call, intent, "listenResult");
+        } catch (ActivityNotFoundException e) {
+            call.reject("no_speech_service");
+        } catch (Exception e) {
+            call.reject("speech_failed");
+        }
+    }
+
+    @ActivityCallback
+    private void listenResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        String text = "";
+        if (result != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> heard = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty() && heard.get(0) != null) text = heard.get(0);
+        }
+        JSObject out = new JSObject();
+        out.put("text", text);
+        call.resolve(out);
+    }
 
     /** Opens this app's notification settings screen (falls back to the app's info screen). */
     @PluginMethod

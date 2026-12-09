@@ -53,6 +53,13 @@ Once a week (and when you press the button) the app saves `Cheqlist-backup-YYYY-
 It keeps the newest 8. Needs Android 10 or newer; on older phones use "Copy backup". The switch in
 Backup and restore turns the weekly copy off.
 
+## Voice typing
+The microphone button beside the task box and the Speak button under a description use Android's own speech screen
+(`RecognizerIntent`), so the app needs no extra permission and nothing changes in the install. It needs a speech
+service on the phone (normally the Google app). If there is none, the app shows a short message instead.
+It was compiled here only against stand-in Android classes, so the first real test is on a phone: tap the
+microphone, say a few words, and they should appear in the box.
+
 ## If reminders do not arrive
 Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g.
 Xiaomi, Oppo, Vivo, OnePlus, also have an "Autostart" switch) and Notifications must be on.

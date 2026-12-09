@@ -1,6 +1,1 @@
-- Repeating tasks: choose Repeat (every day, weekdays, week, month or custom). Tick one and the next appears by itself.
-- Undo: deleting or ticking a task shows an Undo button for a few seconds.
-- Search and filter your tasks (to do, done, overdue, colours). Unfinished tasks from earlier days can be moved to today in one tap.
-- Snooze an overdue reminder (10 minutes, 1 hour or tomorrow) from the notification or the in-app message.
-- Weekly backup file in your Downloads folder, plus Restore from file. The widget now ticks tasks when you tap them.
-- Update checks no longer hit GitHub's limit.
+- Voice typing: tap the microphone beside the task box, or Speak under a description, and say it instead of typing. Works in the Android app (uses the phone's own speech screen).
