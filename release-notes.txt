@@ -1,2 +1,4 @@
-- Voice typing: tap the microphone beside the task box, or Speak under a description. A listening screen opens inside the app and shows your words as you speak. The app asks for the microphone once.
-- New Help section above More info: simple answers to 80+ questions about tasks, reminders, backup, widget and updates.
+- New Settings page: swipe left (or tap the gear) to open it. Notifications, dark/light mode, Add widget, Backup, Updates, Help and More info now live there.
+- Settings now share one uniform look. Swipe right or press Back to return to your tasks.
+- Voice typing: tap the microphone beside the task box. A listening screen opens inside the app.
+- Help has simple answers to 80+ questions.

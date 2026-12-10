@@ -29,22 +29,16 @@
   </svg>
   <div class="splash-word"><span>C</span><span>h</span><span>e</span><span>q</span><span>l</span><span>i</span><span>s</span><span>t</span></div>
 </div>
-<main class="app">
+<div id="pager" class="pager">
+  <main id="page-tasks" class="page" aria-label="Tasks">
+  <div class="app">
   <header class="hero">
     <p class="sr-only">Cheqlist</p>
     <div class="hero-top">
       <h1 id="hero-day" class="hero-day"><svg class="brand-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect class="logo-box" x="6" y="6" width="52" height="52" rx="16"/><path class="logo-tick" d="M19 33l9 9 17-19" pathLength="1"/></svg><span class="brand-word">Cheqlist</span></h1>
-      <div class="notify-wrap">
-        <button type="button" id="notify-toggle" class="notify-toggle" role="switch" aria-checked="false" aria-label="Notifications" title="Notifications"><span class="knob"></span></button>
-        <label class="notify-caption" for="notify-toggle">Notifications</label>
-      </div>
-    </div>
-    <div class="hero-row">
-      <div id="theme-switch" class="theme-switch" role="group" aria-label="Colour theme">
-        <button type="button" data-theme-choice="auto" title="Match my phone" aria-label="Match my phone" aria-pressed="true"></button>
-        <button type="button" data-theme-choice="light" title="Light" aria-label="Light" aria-pressed="false"></button>
-        <button type="button" data-theme-choice="dark" title="Dark" aria-label="Dark" aria-pressed="false"></button>
-      </div>
+      <button type="button" id="open-settings" class="round-btn" aria-label="Open settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+      </button>
     </div>
   </header>
 
@@ -89,14 +83,58 @@
     <p class="empty-title">Nothing planned yet</p>
     <p class="empty-text">Type a task above and tap Add. Give it a date or a reminder if it needs one.</p>
   </div>
+  </div>
+  </main>
+  <section id="page-settings" class="page" aria-label="Settings" aria-hidden="true" inert>
+  <div class="app">
+  <header class="set-head">
+    <button type="button" id="back-to-tasks" class="round-btn" aria-label="Back to tasks" title="Back to tasks">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
+    <h2 class="set-title">Settings</h2>
+  </header>
 
-  <div id="widget-box" class="widget-box" hidden>
-    <button id="widget-add" class="btn-primary" type="button">Add widget</button>
-    <p id="widget-msg" class="backup-msg" aria-live="polite"></p>
+  <div id="set-notify" class="set-group">
+    <h3 class="set-group-title">Notifications</h3>
+    <div class="set-card">
+      <div class="set-row">
+        <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><span class="set-label">Notifications<small id="notify-sub">Task reminders, and a note at 8 PM and 8 AM</small></span>
+        <button type="button" id="notify-toggle" class="notify-toggle" role="switch" aria-checked="false" aria-label="Notifications" title="Notifications"><span class="knob"></span></button>
+      </div>
+      <button type="button" id="phone-notify-settings" class="set-row set-link" hidden>
+        <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></span><span class="set-label">Phone notification settings<small>Open Android&rsquo;s own settings for Cheqlist</small></span><span class="set-chev" aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
 
+  <div class="set-group">
+    <h3 class="set-group-title">Appearance</h3>
+    <div class="set-card">
+      <div class="set-row set-row-stack">
+        <span class="set-top"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/></svg></span><span class="set-label">Colour theme</span></span>
+        <div id="theme-switch" class="theme-switch" role="group" aria-label="Colour theme">
+          <button type="button" data-theme-choice="auto" title="Match my phone" aria-label="Match my phone" aria-pressed="true"><span>Auto</span></button>
+          <button type="button" data-theme-choice="light" title="Light" aria-label="Light" aria-pressed="false"><span>Light</span></button>
+          <button type="button" data-theme-choice="dark" title="Dark" aria-label="Dark" aria-pressed="false"><span>Dark</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="widget-box" class="set-group" hidden>
+    <h3 class="set-group-title">Home screen</h3>
+    <div class="set-card">
+      <button id="widget-add" class="set-row set-link" type="button">
+        <span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 14v6M13.5 17h6"/></svg></span><span class="set-label">Add widget<small>Show today&rsquo;s tasks on your home screen</small></span><span class="set-chev is-plus" aria-hidden="true"></span>
+      </button>
+      <p id="widget-msg" class="backup-msg" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="set-group">
+    <h3 class="set-group-title">Your data and app</h3>
   <details class="backup">
-    <summary>Backup and restore</summary>
+    <summary><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg></span><span class="set-label">Backup and restore</span></summary>
     <p class="note">Save your tasks as a file (the Android app keeps one in your Downloads folder), or copy them as text to keep them safe or to move them to another phone, and restore them here.</p>
     <div class="backup-row">
       <button type="button" id="backup-file" class="notify-btn">Save backup file</button>
@@ -124,7 +162,7 @@
   </details>
 
   <details id="updates" class="backup updates" hidden>
-    <summary>Updates</summary>
+    <summary><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7.5A8 8 0 0 0 5.2 9"/><path d="M5 4.5V9h4.5"/><path d="M5 16.5A8 8 0 0 0 18.8 15"/><path d="M19 19.5V15h-4.5"/></svg></span><span class="set-label">Updates</span></summary>
     <div class="ver-row">
       <p id="app-version" class="ver-name"></p>
       <span class="ver-chip">Installed</span>
@@ -144,12 +182,28 @@
     </div>
   </details>
 
+  </div>
+
+  <div class="set-group">
+    <h3 class="set-group-title">Help</h3>
   <details class="backup help" id="help">
-    <summary>Help</summary>
+    <summary><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6"/><path d="M12 16.6v.1"/></svg></span><span class="set-label">Help</span></summary>
     <p class="note">Pick a topic, then tap a question to see the answer. Everything is explained in simple words, for the Android app and the web page.</p>
     <details class="help-topic">
-      <summary>Getting started <span class="help-count">12</span></summary>
+      <summary>Getting started <span class="help-count">14</span></summary>
+            <details class="help-q">
+        <summary>How do I open the Settings page?</summary>
+        <div class="help-a">
+<p>Swipe from the right edge of the screen to the left, like on Instagram. Or tap the gear button at the top right of the task page. To come back, swipe right, tap the arrow at the top left, or press your phone’s Back button.</p>
+        </div>
+      </details>
       <details class="help-q">
+        <summary>What is on the Settings page?</summary>
+        <div class="help-a">
+<ul><li><b>Notifications</b> switch and Android’s notification settings</li><li><b>Appearance</b>: Auto, Light or Dark</li><li><b>Add widget</b></li><li><b>Backup and restore</b> and <b>Updates</b></li><li><b>Help</b> and <b>More info</b></li></ul>
+        </div>
+      </details>
+<details class="help-q">
         <summary>What is Cheqlist?</summary>
         <div class="help-a">
 <p>Cheqlist is a simple checklist for your day. You write what you need to do, pick the day it is for, and tick it when it is done. It can also remind you with a notification.</p>
@@ -282,9 +336,9 @@
         </div>
       </details>
       <details class="help-q">
-        <summary>What is the bell / Notifications switch at the top?</summary>
+        <summary>What is the Notifications switch?</summary>
         <div class="help-a">
-<p>It is the master switch for notifications from Cheqlist. When it is on, reminders and the 8 AM and 8 PM notices can arrive. When it is off, none arrive, but your tasks and their reminder times are kept. Turn it on again and they work again.</p>
+<p>It is on the <b>Settings</b> page (swipe left, or tap the gear). It is the master switch for notifications from Cheqlist. When it is on, reminders and the 8 AM and 8 PM notices can arrive. When it is off, none arrive, but your tasks and their reminder times are kept. Turn it on again and they work again.</p>
         </div>
       </details>
       <details class="help-q">
@@ -297,7 +351,7 @@
         <summary>My reminder did not come. What should I check?</summary>
         <div class="help-a">
 <p>Go through these in order. Most missed reminders are fixed by the first four.</p>
-<ol><li>The <b>Notifications</b> switch at the top of Cheqlist is on.</li><li>In <b>Settings → Apps → Cheqlist → Notifications</b>, notifications are allowed.</li><li>In <b>Settings → Apps → Cheqlist</b>, find <b>Alarms &amp; reminders</b> (on some phones: Special app access → Alarms &amp; reminders) and allow it. Without it, reminders can come several minutes late.</li><li>In <b>Settings → Apps → Cheqlist → Battery</b>, choose <b>Unrestricted</b> (or “Don’t optimise”). Some phones stop apps in the background to save battery.</li><li>On Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones, also look for <b>Autostart</b> or “Sleeping apps” and make sure Cheqlist is allowed to start by itself and is not put to sleep.</li><li>The task is not ticked, still has a date and a reminder time, and that time was in the future when you set it.</li><li>The phone is not in a mode that silences notifications (Do Not Disturb). The notification may be there but silent: pull down the notification bar.</li><li>You did not use <b>Force stop</b> on the app. Swiping it away from recent apps is fine, but Force stop cancels reminders until you open Cheqlist again.</li></ol>
+<ol><li>The <b>Notifications</b> switch on the Cheqlist <b>Settings</b> page is on.</li><li>In <b>Settings → Apps → Cheqlist → Notifications</b>, notifications are allowed.</li><li>In <b>Settings → Apps → Cheqlist</b>, find <b>Alarms &amp; reminders</b> (on some phones: Special app access → Alarms &amp; reminders) and allow it. Without it, reminders can come several minutes late.</li><li>In <b>Settings → Apps → Cheqlist → Battery</b>, choose <b>Unrestricted</b> (or “Don’t optimise”). Some phones stop apps in the background to save battery.</li><li>On Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones, also look for <b>Autostart</b> or “Sleeping apps” and make sure Cheqlist is allowed to start by itself and is not put to sleep.</li><li>The task is not ticked, still has a date and a reminder time, and that time was in the future when you set it.</li><li>The phone is not in a mode that silences notifications (Do Not Disturb). The notification may be there but silent: pull down the notification bar.</li><li>You did not use <b>Force stop</b> on the app. Swiping it away from recent apps is fine, but Force stop cancels reminders until you open Cheqlist again.</li></ol>
 <p>If it still fails, open Cheqlist once. It checks and re-sets all your reminders every time it opens.</p>
         </div>
       </details>
@@ -477,7 +531,7 @@
       <details class="help-q">
         <summary>How do I save a backup file?</summary>
         <div class="help-a">
-<ol><li>Open <b>Backup and restore</b>.</li><li>Tap <b>Save backup file</b>.</li></ol>
+<ol><li>Open <b>Settings</b>, then <b>Backup and restore</b>.</li><li>Tap <b>Save backup file</b>.</li></ol>
 <p>In the Android app the file is saved in your <b>Downloads</b> folder, named like <i>Cheqlist-backup-2026-12-10.json</i>. It survives uninstalling the app. On the web, the browser downloads the file.</p>
         </div>
       </details>
@@ -490,7 +544,7 @@
       <details class="help-q">
         <summary>How do I restore my tasks from a file?</summary>
         <div class="help-a">
-<ol><li>Open <b>Backup and restore</b> and tap <b>Restore from file</b>.</li><li>Choose the backup file (look in Downloads).</li><li>Read the question: “Replace your N current tasks with the M tasks in this backup?”</li><li>Tap <b>Replace</b>.</li></ol>
+<ol><li>Open <b>Settings → Backup and restore</b> and tap <b>Restore from file</b>.</li><li>Choose the backup file (look in Downloads).</li><li>Read the question: “Replace your N current tasks with the M tasks in this backup?”</li><li>Tap <b>Replace</b>.</li></ol>
 <p><b>Careful:</b> restoring replaces the tasks you have now with the ones in the file. Cancel if you are not sure.</p>
         </div>
       </details>
@@ -542,7 +596,7 @@
       <details class="help-q">
         <summary>How do I add the widget?</summary>
         <div class="help-a">
-<ul><li>Tap <b>Add widget</b> in the app (it is on the app only, not on the web) and confirm on your home screen.</li><li>Or press and hold an empty spot on your home screen, choose <b>Widgets</b>, find <b>Cheqlist: today</b>, and drag it out.</li></ul>
+<ul><li>Open <b>Settings</b> (swipe left) and tap <b>Add widget</b> (it is in the app only, not on the web) and confirm on your home screen.</li><li>Or press and hold an empty spot on your home screen, choose <b>Widgets</b>, find <b>Cheqlist: today</b>, and drag it out.</li></ul>
         </div>
       </details>
       <details class="help-q">
@@ -566,7 +620,7 @@
       <details class="help-q">
         <summary>There is no “Add widget” button.</summary>
         <div class="help-a">
-<p>It only shows in the Android app. On the web there is no widget.</p>
+<p>It is on the <b>Settings</b> page (swipe left), and only in the Android app. On the web there is no widget.</p>
         </div>
       </details>
     </details>
@@ -640,7 +694,7 @@
       <details class="help-q">
         <summary>How do I turn all notifications off, or on again?</summary>
         <div class="help-a">
-<p>Use the <b>Notifications</b> switch at the top right of the app. Your tasks and reminder times stay saved. If Android has blocked notifications for Cheqlist, the app tells you where to switch them back on.</p>
+<p>Open <b>Settings</b> (swipe left, or tap the gear at the top right) and use the <b>Notifications</b> switch. Your tasks and reminder times stay saved. If Android has blocked notifications for Cheqlist, the app tells you where to switch them back on.</p>
         </div>
       </details>
       <details class="help-q">
@@ -656,7 +710,7 @@
       <details class="help-q">
         <summary>How do I change between light and dark?</summary>
         <div class="help-a">
-<p>Use the three round buttons at the top: <b>Match my phone</b> (follows your phone’s setting), <b>Light</b> and <b>Dark</b>. Your choice is remembered.</p>
+<p>Open <b>Settings</b> and, under <b>Appearance</b>, choose <b>Auto</b> (follows your phone’s setting), <b>Light</b> or <b>Dark</b>. Your choice is remembered.</p>
         </div>
       </details>
     </details>
@@ -735,11 +789,19 @@
   </details>
 
   <details class="backup about">
-    <summary>More info</summary>
+    <summary><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><path d="M12 7.8v.1"/></svg></span><span class="set-label">More info</span></summary>
     <p class="credit">Developed by creepysteve &amp; sonnet</p>
     <p class="credit-date">Created on 20th October 2026</p>
   </details>
-</main>
+  </div>
+  </div>
+  </section>
+</div>
+
+<nav class="pager-dots" aria-label="Pages">
+  <button type="button" class="pager-dot is-active" data-goto="0" aria-label="Tasks page" aria-current="page"></button>
+  <button type="button" class="pager-dot" data-goto="1" aria-label="Settings page"></button>
+</nav>
 
 <script src="sortable.min.js"></script>
 <script src="script.js"></script>

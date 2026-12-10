@@ -2783,6 +2783,15 @@
 
   if (notifyToggle) notifyToggle.addEventListener('click', onNotifyToggle);
 
+  // "Phone notification settings": opens Android's own settings screen for the app (where the permission lives).
+  var phoneNotifyBtn = document.getElementById('phone-notify-settings');
+  if (phoneNotifyBtn && isNativeApp && AppSettings && typeof AppSettings.openNotificationSettings === 'function') {
+    phoneNotifyBtn.hidden = false;
+    phoneNotifyBtn.addEventListener('click', function () {
+      openPhoneNotificationSettings(function () { toast(MANUAL_SETTINGS_TEXT, 'info'); });
+    });
+  }
+
   // ---------- Light / dark theme ----------
   // 'auto' follows the phone's setting; 'light' and 'dark' override it. The choice is remembered.
   var THEME_KEY = 'todo-theme';
@@ -2833,6 +2842,69 @@
   });
   if (themeMedia && themeMedia.addEventListener) {
     themeMedia.addEventListener('change', function () { if (themeChoice === 'auto') applyTheme(); });
+  }
+
+  // ---------- Pages: Tasks and Settings (swipe from right to left, or tap the gear) ----------
+  // Both pages sit side by side in a row that snaps. The page that is off screen is switched off (inert) so the keyboard,
+  // screen readers and the Tab key only see the page you are on. The phone's Back button returns from Settings to Tasks.
+  var pager = document.getElementById('pager');
+  var pageEls = [document.getElementById('page-tasks'), document.getElementById('page-settings')];
+  var dotEls = Array.prototype.slice.call(document.querySelectorAll('.pager-dot'));
+  var currentPage = 0;
+
+  function pageNow() {
+    var w = pager.clientWidth || 1;
+    return Math.max(0, Math.min(pageEls.length - 1, Math.round(pager.scrollLeft / w)));
+  }
+  function showPageState(i) {
+    pageEls.forEach(function (p, n) {
+      if (!p) return;
+      if (n === i) { p.removeAttribute('inert'); p.removeAttribute('aria-hidden'); }
+      else { p.setAttribute('inert', ''); p.setAttribute('aria-hidden', 'true'); }
+    });
+    dotEls.forEach(function (d, n) {
+      d.classList.toggle('is-active', n === i);
+      if (n === i) d.setAttribute('aria-current', 'page'); else d.removeAttribute('aria-current');
+    });
+  }
+  function goToPage(i, instant) {
+    i = Math.max(0, Math.min(pageEls.length - 1, i));
+    var left = i * pager.clientWidth;
+    showPageState(i); // switch the target on first so it can be seen and reached straight away
+    try {
+      if (instant || !motionAllowed() || typeof pager.scrollTo !== 'function') pager.scrollLeft = left;
+      else pager.scrollTo({ left: left, behavior: 'smooth' });
+    } catch (e) { pager.scrollLeft = left; }
+  }
+  function onPageChanged(i) {
+    if (i === currentPage) return;
+    currentPage = i;
+    showPageState(i);
+    // keep the phone's Back button in step: Settings is one step "forward"
+    try {
+      if (i === 1) { if (!(history.state && history.state.cheqPage === 1)) history.pushState({ cheqPage: 1 }, ''); }
+      else if (history.state && history.state.cheqPage === 1) history.back();
+    } catch (e) { /* history not available: Back simply leaves the app as before */ }
+  }
+  if (pager && pageEls[0] && pageEls[1]) {
+    try { if (history.state && history.state.cheqPage === 1) history.replaceState(null, ''); } catch (e) { /* ignore */ }
+    var pageTicking = false;
+    pager.addEventListener('scroll', function () {
+      if (pageTicking) return;
+      pageTicking = true;
+      requestAnimationFrame(function () { pageTicking = false; onPageChanged(pageNow()); });
+    }, { passive: true });
+    window.addEventListener('popstate', function () {
+      if (currentPage === 1 && !(history.state && history.state.cheqPage === 1)) goToPage(0);
+    });
+    window.addEventListener('resize', function () { pager.scrollLeft = currentPage * pager.clientWidth; });
+    document.getElementById('open-settings').addEventListener('click', function () { goToPage(1); });
+    document.getElementById('back-to-tasks').addEventListener('click', function () { goToPage(0); });
+    dotEls.forEach(function (d) { d.addEventListener('click', function () { goToPage(Number(d.getAttribute('data-goto')) || 0); }); });
+    pager.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && currentPage === 1 && !document.querySelector('.voice-root:not([hidden]), .sheet-root:not([hidden])')) goToPage(0);
+    });
+    showPageState(0);
   }
 
   // ---------- Android app: "update available" notice ----------
@@ -3291,7 +3363,7 @@
     tasks = loadTasks();
     if (needsMigrationSave && tasks.length) saveTasks(); // stores the added fields for older tasks
     booted = true;
-    if (!isNativeApp) { var bell = document.querySelector('.notify-wrap'); if (bell) bell.style.display = 'none'; } // reminders need the Android app
+    if (!isNativeApp) { var notifyGroup = document.getElementById('set-notify'); if (notifyGroup) notifyGroup.hidden = true; } // reminders need the Android app
     renderDraftControls();
     renderAll();
     refreshNotifyStatus();

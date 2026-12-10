@@ -26,6 +26,7 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 - **Voice typing**: say a task or a description instead of typing it, on a listening screen inside the app
 - **Undo**, **search** and **filter**, and one-tap **move to today**
 - **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
+- **Settings page**: swipe left (or tap the gear) for notifications, light/dark mode, widget, backup, updates, help and info, all in one uniform style
 - **Home-screen widget** where tapping a task ticks it
 - **Weekly backup file** in Downloads, with restore
 - **Help** section in the app: 80+ plain-language questions and answers
@@ -61,8 +62,11 @@ In the Android app the first use asks for the **microphone** permission, and the
 ### Undo, search, filter and carry-over
 Deleting or ticking a task shows an **Undo** button for a few seconds. The search box finds words in task names and descriptions. Filters show *To do*, *Done*, *Overdue* or a colour. Unfinished tasks from earlier days are offered in a banner so you can **move them to today** in one tap, or one by one.
 
+### Settings page
+The app has two pages, like Instagram. The first is your tasks. **Swipe from right to left** (or tap the gear at the top right) to open **Settings**; swipe right, tap the arrow, or press Android's Back button to return. Settings holds the **Notifications** switch (and a shortcut to Android's notification settings), **Appearance** (Auto, Light, Dark), **Add widget**, **Backup and restore**, **Updates**, **Help** and **More info**. Every row uses the same card style. Each page scrolls on its own, and the dots at the bottom show which page you are on.
+
 ### Home-screen widget
-An optional widget shows today's tasks. Tap a task to tick it; the app picks that up the next time it opens. Add it with the *Add widget* button in the app, or from your home screen's widgets list.
+An optional widget shows today's tasks. Tap a task to tick it; the app picks that up the next time it opens. Add it with the *Add widget* button on the Settings page, or from your home screen's widgets list.
 
 ### Backup and restore
 Once a week (and whenever you press the button) the app saves `Cheqlist-backup-YYYY-MM-DD.json` in your Downloads folder and keeps the newest 8. This needs Android 10 or newer. *Restore from file* loads a backup again, after asking you to confirm. There is also a copy-and-paste backup for any phone or the web. The weekly copy can be switched off.
@@ -71,7 +75,7 @@ Once a week (and whenever you press the button) the app saves `Cheqlist-backup-Y
 The Android app checks GitHub for a newer release and offers a one-tap download. If GitHub's API is busy it reads the release page instead, so the check keeps working. Updates need the repository to stay **public**.
 
 ### Help inside the app
-The **Help** drop-down (above *More info*) has topics such as getting started, reminders, repeating tasks, voice typing, backup, the widget, updates and what to do when something looks wrong. Each topic opens into questions, and each question opens into a short answer in simple words, including the unusual cases (missed reminders, a new phone, a refused permission).
+The **Help** drop-down on the Settings page (above *More info*) has topics such as getting started, reminders, repeating tasks, voice typing, backup, the widget, updates and what to do when something looks wrong. Each topic opens into questions, and each question opens into a short answer in simple words, including the unusual cases (missed reminders, a new phone, a refused permission).
 
 ### Privacy
 Everything is stored on your device (browser or app storage). There is no account, analytics or server of ours. The only network use is the update check, and your phone's speech service if you use voice typing.
