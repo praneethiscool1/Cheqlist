@@ -85,6 +85,12 @@ if (manifest.indexOf('USE_EXACT_ALARM') === -1) {
     '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n' +
     '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>', '</manifest>');
 }
+// Voice typing: the microphone permission, and permission to see the phone's speech service (needed on Android 11+).
+if (manifest.indexOf('RECORD_AUDIO') === -1) {
+  manifest = mustReplace(manifest, '</manifest>',
+    '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n' +
+    '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n</manifest>', '</manifest>');
+}
 write(manifestPath, manifest);
 
 // The native helper lives in android-widget/AppSettingsPlugin.java (with the widget files): settings screens, the

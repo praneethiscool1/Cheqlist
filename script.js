@@ -586,26 +586,216 @@
     return !!WebSpeech;
   }
 
-  // Resolves with the spoken text ('' when nothing was said or the speech screen was closed).
-  function listenOnce() {
-    if (isNativeApp) {
-      return AppSettings.listen().then(function (r) { return r && typeof r.text === 'string' ? r.text : ''; });
-    }
-    return new Promise(function (resolve, reject) {
-      var rec;
-      var heard = '';
+  // A listening session. hooks: { state(name), level(0..1), partial(text) }.
+  // Returns { done: Promise<{ text, cancelled }>, stop(), cancel() }. "stop" ends recording and returns what was heard.
+  function startNativeListening(hooks) {
+    var handles = [];
+    var gone = false;
+    var cancelled = false;
+    function on(name, fn) {
       try {
-        rec = new WebSpeech();
-        rec.lang = navigator.language || 'en-US';
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
-        rec.onresult = function (e) {
-          try { heard = e.results[0][0].transcript || ''; } catch (err) { heard = ''; }
-        };
-        rec.onerror = function (e) { reject(new Error((e && e.error) || 'error')); };
-        rec.onend = function () { resolve(heard); };
-        rec.start();
-      } catch (err) { reject(err); }
+        var p = AppSettings.addListener(name, fn);
+        if (p && typeof p.then === 'function') {
+          p.then(function (h) { if (gone) { try { h.remove(); } catch (e) { /* ignore */ } } else { handles.push(h); } }, function () { /* no live updates then */ });
+        } else if (p && typeof p.remove === 'function') { handles.push(p); }
+      } catch (e) { /* the page still gets the final text */ }
+    }
+    function release() {
+      gone = true;
+      handles.forEach(function (h) { try { h.remove(); } catch (e) { /* ignore */ } });
+      handles = [];
+    }
+    on('speechState', function (e) { hooks.state(e && e.state); });
+    on('speechLevel', function (e) { hooks.level(e && typeof e.level === 'number' ? e.level : 0); });
+    on('speechPartial', function (e) { hooks.partial((e && e.text) || ''); });
+    var done = Promise.resolve().then(function () { return AppSettings.listen(); }).catch(function (err) {
+      var m = String((err && err.message) || err || '');
+      // Microphone refused, or no recogniser inside the app: use the phone's own voice screen instead (needs no permission).
+      if (/permission_denied|no_recognizer/.test(m) && typeof AppSettings.listenSystem === 'function') {
+        hooks.state('system');
+        return AppSettings.listenSystem();
+      }
+      throw err;
+    }).then(function (r) {
+      release();
+      return { text: r && typeof r.text === 'string' ? r.text : '', cancelled: cancelled || !!(r && r.cancelled) };
+    }, function (err) { release(); throw err; });
+    return {
+      done: done,
+      stop: function () { try { var p = AppSettings.stopListening(); if (p && p.catch) p.catch(function () { /* ignore */ }); } catch (e) { /* ignore */ } },
+      cancel: function () { cancelled = true; try { var p = AppSettings.cancelListening(); if (p && p.catch) p.catch(function () { /* ignore */ }); } catch (e) { /* ignore */ } }
+    };
+  }
+
+  function startWebListening(hooks) {
+    var rec = null;
+    var heard = '';
+    var cancelled = false;
+    var resolveFn;
+    var rejectFn;
+    var done = new Promise(function (res, rej) { resolveFn = res; rejectFn = rej; });
+    try {
+      rec = new WebSpeech();
+      rec.lang = navigator.language || 'en-US';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onstart = function () { hooks.state('listening'); };
+      rec.onspeechstart = function () { hooks.state('hearing'); };
+      rec.onresult = function (e) {
+        var t = '';
+        try { for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; } catch (err) { t = heard; }
+        heard = t;
+        hooks.partial(t);
+      };
+      rec.onerror = function (e) {
+        var code = (e && e.error) || 'error';
+        if (code === 'no-speech' || code === 'aborted') return;
+        rejectFn(new Error(code));
+      };
+      rec.onend = function () { resolveFn({ text: cancelled ? '' : heard, cancelled: cancelled }); };
+      rec.start();
+    } catch (err) { rejectFn(err); }
+    return {
+      done: done,
+      stop: function () { try { rec.stop(); } catch (e) { /* ignore */ } },
+      cancel: function () { cancelled = true; try { rec.abort(); } catch (e) { /* ignore */ } }
+    };
+  }
+
+  // The "Listening" screen, drawn by the app itself so it matches the rest of the page.
+  var voiceUi = null;
+  var voiceBusy = false;
+  function voiceSheet() {
+    if (voiceUi) return voiceUi;
+    var root = el('div', 'voice-root');
+    root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Voice typing');
+    var back = el('div', 'voice-backdrop');
+    var card = el('div', 'voice-card');
+    var grab = el('div', 'sheet-grab');
+    var orbWrap = el('div', 'voice-orb-wrap');
+    var ring = el('span', 'voice-ring');
+    var orb = el('span', 'voice-orb');
+    orb.appendChild(icon('mic'));
+    orbWrap.appendChild(ring);
+    orbWrap.appendChild(orb);
+    var status = el('p', 'voice-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    var heard = el('p', 'voice-heard');
+    var actions = el('div', 'voice-actions');
+    var cancel = el('button', 'voice-cancel');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    var done = el('button', 'voice-done');
+    done.type = 'button';
+    done.textContent = 'Done';
+    actions.appendChild(cancel);
+    actions.appendChild(done);
+    [grab, orbWrap, status, heard, actions].forEach(function (n) { card.appendChild(n); });
+    root.appendChild(back);
+    root.appendChild(card);
+    document.body.appendChild(root);
+    voiceUi = { root: root, back: back, orb: orbWrap, status: status, heard: heard, cancel: cancel, done: done };
+    return voiceUi;
+  }
+
+  var VOICE_STATUS = {
+    ready: 'Getting ready…',
+    listening: 'Listening… go ahead and speak.',
+    hearing: 'Listening…',
+    working: 'One moment…',
+    system: 'Opening the phone’s voice screen…'
+  };
+  var VOICE_HINT = 'Your words appear here as you speak.';
+
+  function runVoiceTyping(area, micBtn, what) {
+    if (voiceBusy) return;
+    voiceBusy = true;
+    var ui = voiceSheet();
+    var lastPartial = '';
+    var closed = false;
+    var stopTimer = 0;
+    var session = null;
+
+    function setStatus(key) { ui.status.textContent = VOICE_STATUS[key] || VOICE_STATUS.hearing; ui.root.classList.toggle('is-hearing', key === 'hearing'); }
+    function setHeard(text) {
+      ui.heard.textContent = text || VOICE_HINT;
+      ui.heard.classList.toggle('is-empty', !text);
+    }
+    function close() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(stopTimer);
+      ui.root.hidden = true;
+      document.body.classList.remove('voice-open');
+      ui.root.removeEventListener('keydown', onKey);
+      ui.done.onclick = null;
+      ui.cancel.onclick = null;
+      ui.back.onclick = null;
+      voiceBusy = false;
+      try { micBtn.focus(); } catch (e) { /* ignore */ }
+    }
+    function finish(text) {
+      close();
+      text = String(text || '').trim();
+      if (!text) { toast('I did not hear anything. Tap the microphone and try again.', 'info'); return; }
+      var r = insertSpoken(area, text);
+      if (r === 'full') toast('The box is full, so the rest was left out.', 'info');
+    }
+    function abandon() {
+      var s = session;
+      close();
+      if (s) s.cancel();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); abandon(); }
+      else if (e.key === 'Tab') {
+        // keep the focus on the two buttons while the screen is open
+        var first = ui.cancel;
+        var last = ui.done;
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+
+    setStatus('ready');
+    setHeard('');
+    ui.orb.style.setProperty('--lvl', '0');
+    ui.done.disabled = false;
+    ui.root.hidden = false;
+    document.body.classList.add('voice-open');
+    ui.root.addEventListener('keydown', onKey);
+    ui.cancel.onclick = abandon;
+    ui.back.onclick = abandon;
+    micBtn.setAttribute('aria-busy', 'true');
+
+    session = (isNativeApp ? startNativeListening : startWebListening)({
+      state: function (s) { if (!closed) setStatus(s); },
+      level: function (l) { if (!closed) ui.orb.style.setProperty('--lvl', String(Math.max(0, Math.min(1, l || 0)))); },
+      partial: function (t) { if (closed) return; lastPartial = t; setHeard(t); }
+    });
+    ui.done.onclick = function () {
+      ui.done.disabled = true;
+      setStatus('working');
+      session.stop();
+      // if the phone never answers, use what was heard so far
+      stopTimer = setTimeout(function () { if (!closed) finish(lastPartial); }, 6000);
+    };
+    try { ui.done.focus(); } catch (e) { /* ignore */ }
+
+    session.done.then(function (r) {
+      micBtn.removeAttribute('aria-busy');
+      if (closed) return;
+      if (r.cancelled) { close(); return; }
+      finish(r.text || lastPartial);
+    }, function (err) {
+      micBtn.removeAttribute('aria-busy');
+      if (closed) return;
+      close();
+      toast(voiceErrorText(err), 'warn');
     });
   }
 
@@ -636,7 +826,10 @@
 
   function voiceErrorText(err) {
     var m = String((err && err.message) || err || '');
-    if (/no_speech_service|service-not-allowed|not-allowed|audio-capture/i.test(m)) return 'Voice typing is not available here. Check that the phone\'s speech service and microphone are allowed.';
+    if (/network/i.test(m)) return 'Voice typing needs an internet connection right now.';
+    if (/busy/i.test(m)) return 'Voice typing is busy. Try again in a moment.';
+    if (/audio|audio-capture/i.test(m)) return 'The microphone could not be used. Check that no other app is using it.';
+    if (/no_speech_service|no_recognizer|service-not-allowed|not-allowed|permission/i.test(m)) return 'Voice typing is not available here. Check that the phone’s speech service and microphone are allowed.';
     return 'Voice typing did not work. Try again.';
   }
 
@@ -652,27 +845,7 @@
     label.textContent = 'Speak';
     b.appendChild(icon('mic'));
     b.appendChild(label);
-    var busy = false;
-    b.addEventListener('click', function () {
-      if (busy) return;
-      busy = true;
-      b.classList.add('is-listening');
-      b.setAttribute('aria-busy', 'true');
-      label.textContent = 'Listening…';
-      b.setAttribute('aria-label', 'Listening');
-      Promise.resolve().then(listenOnce).then(function (text) {
-        var r = insertSpoken(area, text);
-        if (r === 'full') toast('The box is full, so the rest was left out.', 'info');
-      }, function (err) {
-        toast(voiceErrorText(err), 'warn');
-      }).then(function () {
-        busy = false;
-        b.classList.remove('is-listening');
-        b.removeAttribute('aria-busy');
-        label.textContent = 'Speak';
-        b.setAttribute('aria-label', 'Speak ' + what);
-      });
-    });
+    b.addEventListener('click', function () { runVoiceTyping(area, b, what); });
     return b;
   }
 

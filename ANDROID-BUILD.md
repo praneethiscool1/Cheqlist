@@ -54,11 +54,17 @@ It keeps the newest 8. Needs Android 10 or newer; on older phones use "Copy back
 Backup and restore turns the weekly copy off.
 
 ## Voice typing
-The microphone button beside the task box and the Speak button under a description use Android's own speech screen
-(`RecognizerIntent`), so the app needs no extra permission and nothing changes in the install. It needs a speech
-service on the phone (normally the Google app). If there is none, the app shows a short message instead.
-It was compiled here only against stand-in Android classes, so the first real test is on a phone: tap the
-microphone, say a few words, and they should appear in the box.
+The microphone button beside the task box and the Speak button under a description open a "Listening" screen drawn by the app.
+It uses Android's `SpeechRecognizer` directly, so the build adds the `RECORD_AUDIO` permission and a `<queries>` entry for
+`android.speech.RecognitionService` (needed on Android 11 and newer). The first tap asks for the microphone permission. If it is
+refused, or the phone has no recogniser, the app falls back to the phone's own voice screen (`RecognizerIntent`), which needs
+no permission. It needs a speech service on the phone (normally the Google app) and often internet.
+The Java was compiled here only against stand-in Android classes, so the first real test is on a phone: tap the microphone,
+allow the microphone, say a few words, and watch them appear on the Listening screen and then in the box.
+
+## Help section
+The Help drop-down in `index.html` (above *More info*) is plain HTML: topics are `<details class="help-topic">` and questions are
+`<details class="help-q">`. To change an answer, edit the text there; no script is involved.
 
 ## If reminders do not arrive
 Settings > Apps > Cheqlist > Battery > Unrestricted (some brands, e.g.

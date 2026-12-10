@@ -1,1 +1,2 @@
-- Voice typing: tap the microphone beside the task box, or Speak under a description, and say it instead of typing. Works in the Android app (uses the phone's own speech screen).
+- Voice typing: tap the microphone beside the task box, or Speak under a description. A listening screen opens inside the app and shows your words as you speak. The app asks for the microphone once.
+- New Help section above More info: simple answers to 80+ questions about tasks, reminders, backup, widget and updates.

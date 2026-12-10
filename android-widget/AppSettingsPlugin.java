@@ -12,20 +12,26 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 
 import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -35,27 +41,218 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Small native helpers for the app: settings screens, the home-screen widget, backup files and the update check. */
-@CapacitorPlugin(name = "AppSettings")
+@CapacitorPlugin(
+        name = "AppSettings",
+        permissions = { @Permission(strings = { "android.permission.RECORD_AUDIO" }, alias = "microphone") }
+)
 public class AppSettingsPlugin extends Plugin {
 
     private static final String BACKUP_PREFIX = "Cheqlist-backup-";
     private static final int BACKUPS_KEPT = 8;
 
-    /**
-     * Voice typing: opens the phone's own speech screen, waits for one spoken phrase and returns it as text.
-     * No microphone permission is needed in this app because the speech screen belongs to the phone's speech service.
-     * Resolves with an empty text when the screen is closed or nothing was understood.
-     */
+    // ---------- Voice typing ----------
+    // The app draws its own "Listening" screen. Here the phone's speech recogniser is used directly (this needs the
+    // microphone permission, asked the first time). The events speechState / speechLevel / speechPartial feed the screen.
+    // If the permission is refused, or the phone has no recogniser, the page falls back to listenSystem() below.
+
+    private SpeechRecognizer recognizer;
+    private PluginCall listenCall;
+    private String lastPartial = "";
+    private boolean cancelling = false;
+    private long lastLevelAt = 0;
+
     @PluginMethod
     public void listen(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            requestPermissionForAlias("microphone", call, "micPermissionResult");
+            return;
+        }
+        beginListening(call);
+    }
+
+    @PermissionCallback
+    private void micPermissionResult(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) beginListening(call);
+        else call.reject("permission_denied");
+    }
+
+    private void beginListening(final PluginCall call) {
+        if (getActivity() == null || !SpeechRecognizer.isRecognitionAvailable(getContext())) {
+            call.reject("no_recognizer");
+            return;
+        }
+        if (listenCall != null) {
+            call.reject("busy");
+            return;
+        }
+        listenCall = call;
+        lastPartial = "";
+        cancelling = false;
+        getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    destroyRecognizer();
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                    recognizer.setRecognitionListener(new Listener());
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                    intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                    // Hints that let a short pause happen without cutting you off (the speech service may ignore them).
+                    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+                    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+                    recognizer.startListening(intent);
+                } catch (Exception e) {
+                    finishListen(null, "speech_failed");
+                }
+            }
+        });
+    }
+
+    /** Stops recording and hands back what was heard so far (the result arrives as the answer to listen()). */
+    @PluginMethod
+    public void stopListening(final PluginCall call) {
+        if (getActivity() == null) { call.resolve(); return; }
+        getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (recognizer != null) recognizer.stopListening();
+                } catch (Exception e) {
+                    finishListen(lastPartial, null);
+                }
+                call.resolve();
+            }
+        });
+    }
+
+    /** Throws away what was heard and closes the recogniser. listen() then resolves with empty text. */
+    @PluginMethod
+    public void cancelListening(final PluginCall call) {
+        cancelling = true;
+        if (getActivity() == null) { finishListen("", null); call.resolve(); return; }
+        getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                finishListen("", null);
+                call.resolve();
+            }
+        });
+    }
+
+    private void destroyRecognizer() {
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception e) { /* already gone */ }
+            try { recognizer.destroy(); } catch (Exception e) { /* already gone */ }
+            recognizer = null;
+        }
+    }
+
+    /** Ends the current listen() call exactly once: text answers it, an error code rejects it. */
+    private void finishListen(String text, String errorCode) {
+        PluginCall call = listenCall;
+        listenCall = null;
+        destroyRecognizer();
+        if (call == null) return;
+        if (errorCode != null) {
+            call.reject(errorCode);
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("text", text == null ? "" : text);
+        out.put("cancelled", cancelling);
+        call.resolve(out);
+    }
+
+    private void sendState(String state) {
+        JSObject o = new JSObject();
+        o.put("state", state);
+        notifyListeners("speechState", o);
+    }
+
+    private class Listener implements RecognitionListener {
+        @Override public void onReadyForSpeech(Bundle params) { sendState("listening"); }
+        @Override public void onBeginningOfSpeech() { sendState("hearing"); }
+        @Override public void onBufferReceived(byte[] buffer) { }
+        @Override public void onEndOfSpeech() { sendState("working"); }
+        @Override public void onEvent(int eventType, Bundle params) { }
+
+        @Override
+        public void onRmsChanged(float rmsdB) {
+            long now = System.currentTimeMillis();
+            if (now - lastLevelAt < 90) return;
+            lastLevelAt = now;
+            float level = (rmsdB + 2f) / 12f;
+            if (level < 0f) level = 0f;
+            if (level > 1f) level = 1f;
+            JSObject o = new JSObject();
+            o.put("level", (double) level);
+            notifyListeners("speechLevel", o);
+        }
+
+        @Override
+        public void onPartialResults(Bundle partialResults) {
+            ArrayList<String> heard = partialResults == null ? null
+                    : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (heard == null || heard.isEmpty() || heard.get(0) == null) return;
+            lastPartial = heard.get(0);
+            JSObject o = new JSObject();
+            o.put("text", lastPartial);
+            notifyListeners("speechPartial", o);
+        }
+
+        @Override
+        public void onResults(Bundle results) {
+            ArrayList<String> heard = results == null ? null
+                    : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            String text = (heard != null && !heard.isEmpty() && heard.get(0) != null) ? heard.get(0) : lastPartial;
+            finishListen(text, null);
+        }
+
+        @Override
+        public void onError(int error) {
+            if (cancelling) { finishListen("", null); return; }
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                // Nothing (more) was understood: keep what was heard before, if anything.
+                finishListen(lastPartial, null);
+            } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                finishListen(null, "permission_denied");
+            } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                    || error == SpeechRecognizer.ERROR_SERVER) {
+                finishListen(null, "network");
+            } else if (error == SpeechRecognizer.ERROR_AUDIO) {
+                finishListen(null, "audio");
+            } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                finishListen(null, "busy");
+            } else if (error == SpeechRecognizer.ERROR_CLIENT) {
+                finishListen(lastPartial, null);
+            } else {
+                finishListen(null, "speech_failed");
+            }
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        destroyRecognizer();
+        listenCall = null;
+    }
+
+    /**
+     * Fallback voice typing: opens the phone's own speech screen and returns one spoken phrase as text. Used when the
+     * microphone permission is refused or the in-app recogniser is not available. Needs no permission.
+     */
+    @PluginMethod
+    public void listenSystem(PluginCall call) {
         try {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now");
-            // A hint that lets a short pause happen without cutting you off (the speech service may ignore it).
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
-            startActivityForResult(call, intent, "listenResult");
+            startActivityForResult(call, intent, "listenSystemResult");
         } catch (ActivityNotFoundException e) {
             call.reject("no_speech_service");
         } catch (Exception e) {
@@ -64,7 +261,7 @@ public class AppSettingsPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void listenResult(PluginCall call, ActivityResult result) {
+    private void listenSystemResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         String text = "";
         if (result != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {

@@ -23,11 +23,12 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 - **Tasks by day**, with colour priority and drag-to-arrange
 - **Reminders** by date and time, including a notice the evening before and the morning of a due day
 - **Repeating tasks** (daily, weekdays, weekly, monthly, custom)
-- **Voice typing**: say a task or a description instead of typing it
+- **Voice typing**: say a task or a description instead of typing it, on a listening screen inside the app
 - **Undo**, **search** and **filter**, and one-tap **move to today**
 - **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
 - **Home-screen widget** where tapping a task ticks it
 - **Weekly backup file** in Downloads, with restore
+- **Help** section in the app: 80+ plain-language questions and answers
 - **Self-updating** Android app, light and dark themes, no tracking
 
 **Install:** open the [latest release](https://github.com/praneethiscool1/Cheqlist/releases/latest), download `cheqlist.apk` and tap Install. Later versions install over the top and keep your tasks.
@@ -52,9 +53,10 @@ Choose *Repeat*: every day, weekdays, week, month, or a custom gap (every 2 to 3
 For the times you cannot type (cooking, eating, walking):
 - A **microphone button** sits beside the task box. Tap it, speak, and the words appear in the box.
 - Under a **description** box (when you add a task, or when you tap *Add description* or an existing description) there is a **Speak** button that adds what you say at the cursor.
-- Tap it again to add more. Spoken text is placed where the cursor is and respects the length limits.
+- A **Listening screen** opens inside the app and shows your words live while you talk. It finishes by itself when you pause, or tap **Done**. **Cancel** throws the words away.
+- Tap the button again to add more. Spoken text goes where the cursor is and respects the length limits.
 
-In the Android app it opens the phone's own speech screen, so the app needs no microphone permission. It uses whatever speech service the phone has (normally Google's), in the phone's language. On the web it works only in browsers that provide speech recognition (such as Chrome); otherwise the button is hidden. Speech is turned into text by that service, not by Cheqlist.
+In the Android app the first use asks for the **microphone** permission, and the phone's speech service (normally Google's) turns your voice into text. If you refuse the permission, the app falls back to the phone's own voice screen, which needs no permission. On the web it works only in browsers that provide speech recognition (such as Chrome); otherwise the button is hidden. Cheqlist never stores any audio.
 
 ### Undo, search, filter and carry-over
 Deleting or ticking a task shows an **Undo** button for a few seconds. The search box finds words in task names and descriptions. Filters show *To do*, *Done*, *Overdue* or a colour. Unfinished tasks from earlier days are offered in a banner so you can **move them to today** in one tap, or one by one.
@@ -68,8 +70,11 @@ Once a week (and whenever you press the button) the app saves `Cheqlist-backup-Y
 ### Updates
 The Android app checks GitHub for a newer release and offers a one-tap download. If GitHub's API is busy it reads the release page instead, so the check keeps working. Updates need the repository to stay **public**.
 
+### Help inside the app
+The **Help** drop-down (above *More info*) has topics such as getting started, reminders, repeating tasks, voice typing, backup, the widget, updates and what to do when something looks wrong. Each topic opens into questions, and each question opens into a short answer in simple words, including the unusual cases (missed reminders, a new phone, a refused permission).
+
 ### Privacy
-Everything is stored on your device (browser or app storage). There is no account, analytics or server of ours. The only network use is the update check, and the speech service if you use voice typing.
+Everything is stored on your device (browser or app storage). There is no account, analytics or server of ours. The only network use is the update check, and your phone's speech service if you use voice typing.
 
 ---
 
@@ -93,7 +98,7 @@ Every push to `main` (apart from edits to `.md` files) builds the APK on GitHub 
 ## Honest limits
 
 - Reminders on Android depend on the phone allowing notifications (and exact alarms, which the app asks for once). Some phone brands also stop apps in the background to save battery.
-- Voice typing needs a speech service on the phone (usually the Google app) and, for good accuracy, an internet connection. It adds one spoken phrase per tap, and it may stop after a long pause.
+- Voice typing needs a speech service on the phone (usually the Google app) and often an internet connection. It adds one spoken phrase per tap, and it may stop after a long pause.
 - Data lives only on your device. Use *Backup and restore* before changing phones.
 
 ---
