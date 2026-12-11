@@ -20,8 +20,16 @@
   var MAX_NID = 2000000000;               // native notification ids stay below this
   var CHANNEL_ID = 'reminders';
   var DIGEST_BASE = 2000000000;           // ids above this are the daily "tasks due" notices (below the test id)
-  var DIGEST_EVENING_HOUR = 20;           // "tasks due tomorrow" arrives at 8:00 PM the day before
-  var DIGEST_MORNING_HOUR = 8;            // "tasks due today" arrives at 8:00 AM on the day
+  var DIGEST_EVENING_KEY = 'todo-digest-evening'; // "tasks due tomorrow": the time is chosen in Settings (default 8:00 PM)
+  var DIGEST_MORNING_KEY = 'todo-digest-morning'; // "tasks due today": the time is chosen in Settings (default 8:00 AM)
+  var digestTimes = { evening: '20:00', morning: '08:00' };
+  (function () {
+    try {
+      var e = localStorage.getItem(DIGEST_EVENING_KEY), m = localStorage.getItem(DIGEST_MORNING_KEY);
+      if (e && /^([01]\d|2[0-3]):[0-5]\d$/.test(e)) digestTimes.evening = e;
+      if (m && /^([01]\d|2[0-3]):[0-5]\d$/.test(m)) digestTimes.morning = m;
+    } catch (err) { /* storage unavailable: the defaults stay */ }
+  })();
   var UNDO_MS = 7000;                     // how long an "Undo" button stays on screen
   var ACTION_TYPE_ID = 'TASK_ALERT';      // the Snooze buttons on an overdue notification
   var SNOOZE_ACTIONS = { snooze10: 'm10', snooze60: 'h1', snoozeTomorrow: 'tomorrow' };
@@ -107,9 +115,10 @@
   }
   function digestAt(dateStr, kind) { // kind: 'today' (morning of the day) | 'tomorrow' (evening before)
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+    var t = (kind === 'today' ? digestTimes.morning : digestTimes.evening).split(':');
     return kind === 'today'
-      ? new Date(+m[1], +m[2] - 1, +m[3], DIGEST_MORNING_HOUR, 0, 0).getTime()
-      : new Date(+m[1], +m[2] - 1, +m[3] - 1, DIGEST_EVENING_HOUR, 0, 0).getTime();
+      ? new Date(+m[1], +m[2] - 1, +m[3], +t[0], +t[1], 0).getTime()
+      : new Date(+m[1], +m[2] - 1, +m[3] - 1, +t[0], +t[1], 0).getTime();
   }
   function openTasksOn(dateStr) {
     return tasks.filter(function (t) { return !t.done && t.date === dateStr; });
@@ -1019,7 +1028,7 @@
   // hidden <input> that holds the value, so everything downstream works exactly as before.
   var picker = (function () {
     var root = null, sheet = null, body = null;
-    var isOpen = false, closeTimer = null, pushed = false, ignorePop = false, opener = null;
+    var isOpen = false, closeTimer = null, pushed = false, ignorePop = false, opener = null, closeCb = null;
 
     function calmMotion() { return !motionAllowed(); }
 
@@ -1054,6 +1063,9 @@
       var back = opener;
       opener = null;
       if (back && back.focus && document.contains(back)) { try { back.focus(); } catch (e) { /* ignore */ } }
+      var cb = closeCb;
+      closeCb = null;
+      if (cb) { try { cb(); } catch (e) { /* ignore */ } }
     }
 
     function close() {
@@ -1070,6 +1082,9 @@
     function show(opts, render) {
       if (!root) build();
       clearTimeout(closeTimer);
+      root.classList.toggle('is-alert', opts.kind === 'alert');
+      sheet.setAttribute('role', opts.kind === 'alert' ? 'alertdialog' : 'dialog');
+      closeCb = typeof opts.onClose === 'function' ? opts.onClose : null;
       opener = document.activeElement;
       body.textContent = '';
       var title = el('h2', 'sheet-title');
@@ -1367,8 +1382,18 @@
       });
     }
 
+    // A small centred message with one OK button.
+    function openAlert(opts) {
+      show(opts, function (box) {
+        var actions = el('div', 'sheet-actions');
+        actions.appendChild(el('span', 'sheet-spacer'));
+        actions.appendChild(button('sheet-btn sheet-btn-primary', opts.button || 'OK', close));
+        box.appendChild(actions);
+      });
+    }
+
     return {
-      open: function (opts) { if (opts.kind === 'date') openDate(opts); else if (opts.kind === 'repeat') openRepeat(opts); else openTime(opts); },
+      open: function (opts) { if (opts.kind === 'date') openDate(opts); else if (opts.kind === 'repeat') openRepeat(opts); else if (opts.kind === 'alert') openAlert(opts); else openTime(opts); },
       close: close,
       isOpen: function () { return isOpen; }
     };
@@ -1592,7 +1617,18 @@
     event.preventDefault();
     var text = taskInput.value.trim();
     if (!text) {
-      taskInput.focus();
+      // Say clearly what is missing. The date, reminder, repeat and description already chosen are kept.
+      picker.open({
+        kind: 'alert', title: 'Give your task a name',
+        sub: 'Type what you need to do, then tap Add. The date, reminder, repeat and description you chose are kept.',
+        onClose: function () {
+          taskInput.focus();
+          taskInput.classList.remove('is-missing');
+          void taskInput.offsetWidth;
+          taskInput.classList.add('is-missing');
+          setTimeout(function () { taskInput.classList.remove('is-missing'); }, 900);
+        }
+      });
       return;
     }
 
@@ -2609,7 +2645,7 @@
             var info = digestText(d, kind);
             if (!info) return;
             var id = DIGEST_BASE + 1 + dayNumber(d) * 2 + (kind === 'today' ? 1 : 0);
-            var key = ['digest', d, kind, info.title, info.body].join('|');
+            var key = ['digest', d, kind, kind === 'today' ? digestTimes.morning : digestTimes.evening, info.title, info.body].join('|');
             desired[id] = key;
             var n = {
               id: id, title: info.title, body: info.body,
@@ -2880,6 +2916,7 @@
     if (i === currentPage) return;
     currentPage = i;
     showPageState(i);
+    if (i === 1) { dismissHint(); if (window.__bounceSettingsTitle) window.__bounceSettingsTitle(); }
     // keep the phone's Back button in step: Settings is one step "forward"
     try {
       if (i === 1) { if (!(history.state && history.state.cheqPage === 1)) history.pushState({ cheqPage: 1 }, ''); }
@@ -2905,6 +2942,78 @@
       if (e.key === 'Escape' && currentPage === 1 && !document.querySelector('.voice-root:not([hidden]), .sheet-root:not([hidden])')) goToPage(0);
     });
     showPageState(0);
+  }
+
+  // ---------- Settings: the times of the two daily notices ----------
+  function showDigestTimes() {
+    var ev = document.getElementById('digest-evening-value'), mo = document.getElementById('digest-morning-value');
+    if (ev) ev.textContent = formatTime12(digestTimes.evening);
+    if (mo) mo.textContent = formatTime12(digestTimes.morning);
+  }
+  showDigestTimes();
+  [['evening', 'Evening notice', 'The evening before a due day, you hear how many tasks are due tomorrow.', DIGEST_EVENING_KEY],
+   ['morning', 'Morning notice', 'On the day itself, you hear how many tasks are due today.', DIGEST_MORNING_KEY]].forEach(function (d) {
+    var btn = document.getElementById('digest-' + d[0]);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      picker.open({
+        kind: 'time', title: d[1], sub: d[2], value: digestTimes[d[0]],
+        onPick: function (v) {
+          digestTimes[d[0]] = v;
+          try { localStorage.setItem(d[3], v); } catch (e) { /* the time still applies until the app closes */ }
+          showDigestTimes();
+          toast(d[1] + ' will arrive at ' + formatTime12(v) + '.', 'info');
+          scheduleNativeSync(); // re-sets the phone alarms with the new time
+        }
+      });
+    });
+  });
+
+  // ---------- Settings title: a small bounce every time it is tapped ----------
+  var setTitle = document.getElementById('set-title');
+  if (setTitle) {
+    var titleText = setTitle.textContent;
+    setTitle.setAttribute('aria-label', titleText);
+    setTitle.textContent = '';
+    titleText.split('').forEach(function (ch, n) {
+      var sp = el('span', 'set-letter');
+      sp.setAttribute('aria-hidden', 'true');
+      sp.textContent = ch;
+      sp.style.setProperty('--i', String(n));
+      setTitle.appendChild(sp);
+    });
+    var titleTimer = null;
+    var bounceTitle = function () {
+      if (!motionAllowed()) return;
+      setTitle.classList.remove('bounce');
+      void setTitle.offsetWidth;
+      setTitle.classList.add('bounce');
+      clearTimeout(titleTimer);
+      titleTimer = setTimeout(function () { setTitle.classList.remove('bounce'); }, 1100);
+    };
+    setTitle.addEventListener('click', bounceTitle);
+    setTitle.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bounceTitle(); } });
+    window.__bounceSettingsTitle = bounceTitle;
+  }
+
+  // ---------- First-time tip: where the Settings page is ----------
+  var HINT_KEY = 'cheq-hint-seen';
+  var hintEl = document.getElementById('swipe-hint');
+  function hintSeen() { try { return localStorage.getItem(HINT_KEY) === '1'; } catch (e) { return false; } }
+  function dismissHint() {
+    try { localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* ignore */ }
+    if (hintEl) hintEl.hidden = true;
+    var app = document.querySelector('#page-tasks .app');
+    if (app) app.classList.remove('nudge');
+  }
+  if (hintEl && !hintSeen()) {
+    setTimeout(function () {
+      if (hintSeen() || currentPage !== 0 || document.querySelector('.voice-root:not([hidden]), .sheet-root:not([hidden])')) return;
+      hintEl.hidden = false;
+      var app = document.querySelector('#page-tasks .app');
+      if (app && motionAllowed()) app.classList.add('nudge');
+    }, 1800);
+    document.getElementById('swipe-hint-ok').addEventListener('click', dismissHint);
   }
 
   // ---------- Android app: "update available" notice ----------

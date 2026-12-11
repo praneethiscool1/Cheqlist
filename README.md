@@ -21,12 +21,12 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 ## Features at a glance
 
 - **Tasks by day**, with colour priority and drag-to-arrange
-- **Reminders** by date and time, including a notice the evening before and the morning of a due day
+- **Reminders** by date and time, plus a notice the evening before and the morning of a due day (you choose both times in Settings; defaults 8:00 PM and 8:00 AM)
 - **Repeating tasks** (daily, weekdays, weekly, monthly, custom)
 - **Voice typing**: say a task or a description instead of typing it, on a listening screen inside the app
 - **Undo**, **search** and **filter**, and one-tap **move to today**
 - **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
-- **Settings page**: swipe left (or tap the gear) for notifications, light/dark mode, widget, backup, updates, help and info, all in one uniform style
+- **Settings page**: swipe left, tap *Settings* in the bottom bar, or tap the gear for notifications, light/dark mode, widget, backup, updates, help and info, all in one uniform style
 - **Home-screen widget** where tapping a task ticks it
 - **Weekly backup file** in Downloads, with restore
 - **Help** section in the app: 80+ plain-language questions and answers
@@ -39,7 +39,7 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 ## The details
 
 ### Days, priority and order
-Tasks are grouped by date. Within a day, tasks with a reminder time come first (nearest first), then red, yellow, green and no colour. Drag any task to arrange the day your own way. Tap a task's name to rename it, and tap or add a description under it. A task with no date goes in the "Anytime" list.
+Tasks are grouped by date. Within a day, tasks with a reminder time come first (nearest first), then red, yellow, green and no colour. Drag any task to arrange the day your own way. Tapping **Add** with no task name shows a "Give your task a name" pop-up and keeps everything else you chose. Tap a task's name to rename it, and tap or add a description under it. A task with no date goes in the "Anytime" list.
 
 ### Reminders
 Give a task a date and a time with the roller picker. On Android the reminder is scheduled with the phone's alarm system, so it arrives when the app is closed. Overdue tasks are flagged, and the app posts a notice the evening before and the morning of a due day. Notifications can be switched off with the bell at the top. The web version has no notifications: it only shows messages while the page is open.
@@ -63,7 +63,7 @@ In the Android app the first use asks for the **microphone** permission, and the
 Deleting or ticking a task shows an **Undo** button for a few seconds. The search box finds words in task names and descriptions. Filters show *To do*, *Done*, *Overdue* or a colour. Unfinished tasks from earlier days are offered in a banner so you can **move them to today** in one tap, or one by one.
 
 ### Settings page
-The app has two pages, like Instagram. The first is your tasks. **Swipe from right to left** (or tap the gear at the top right) to open **Settings**; swipe right, tap the arrow, or press Android's Back button to return. Settings holds the **Notifications** switch (and a shortcut to Android's notification settings), **Appearance** (Auto, Light, Dark), **Add widget**, **Backup and restore**, **Updates**, **Help** and **More info**. Every row uses the same card style. Each page scrolls on its own, and the dots at the bottom show which page you are on.
+The app has two pages, like Instagram. The first is your tasks. **Swipe from right to left** (or tap *Settings* in the bottom bar, or the gear at the top right) to open **Settings**; swipe right, tap the arrow, or press Android's Back button to return. Settings holds the **Notifications** switch (and a shortcut to Android's notification settings), **Appearance** (Auto, Light, Dark), **Add widget**, **Backup and restore**, **Updates**, **Help** and **More info**. Every row uses the same card style. Under **Notifications** you can change the time of the **Evening notice** (tasks due tomorrow) and **Morning notice** (tasks due today); the change is saved on the phone and the alarms are re-set straight away. The bottom bar has two labelled tabs, *Tasks* and *Settings*, and the first time the app opens a small tip points out the swipe. Tapping the *Settings* title makes it bounce. Each page scrolls on its own, and the bottom bar shows which page you are on.
 
 ### Home-screen widget
 An optional widget shows today's tasks. Tap a task to tick it; the app picks that up the next time it opens. Add it with the *Add widget* button on the Settings page, or from your home screen's widgets list.

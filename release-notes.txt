@@ -1,4 +1,5 @@
-- New Settings page: swipe left (or tap the gear) to open it. Notifications, dark/light mode, Add widget, Backup, Updates, Help and More info now live there.
-- Settings now share one uniform look. Swipe right or press Back to return to your tasks.
-- Voice typing: tap the microphone beside the task box. A listening screen opens inside the app.
-- Help has simple answers to 80+ questions.
+- Adding a task with no name now shows a clear pop-up: "Give your task a name". Your date, reminder, repeat and description are kept.
+- Settings: choose the time of the evening and morning notices (Settings, Notifications). They default to 8:00 PM and 8:00 AM.
+- Easier to find Settings: a Tasks / Settings bar at the bottom, plus a one-time tip that shows the swipe.
+- The Settings title bounces when you tap it.
+- Fixed the green message under Add widget being cut off.
