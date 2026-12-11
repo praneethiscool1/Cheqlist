@@ -309,6 +309,23 @@
       clearTimeout(logoTimer);
       logoTimer = setTimeout(function () { logoEffects.forEach(function (c) { logoEl.classList.remove(c); }); }, 1100);
     }
+    // The logo and the name play one animation by themselves: when the app opens (after the opening screen) and each
+    // time you come back from Settings.
+    var introTimer = null;
+    window.__playHeroIntro = function () {
+      if (!motionAllowed()) return;
+      titleEffects.forEach(function (c) { heroDay.classList.remove(c); });
+      if (logoEl) logoEffects.forEach(function (c) { logoEl.classList.remove(c); });
+      void heroDay.offsetWidth;
+      heroDay.classList.add('t-wave');
+      if (logoEl) logoEl.classList.add('l-pop');
+      clearTimeout(introTimer);
+      introTimer = setTimeout(function () {
+        heroDay.classList.remove('t-wave');
+        if (logoEl) logoEl.classList.remove('l-pop');
+      }, 1200);
+    };
+    setTimeout(function () { if (currentPage === 0) window.__playHeroIntro(); }, 3000);
     heroDay.addEventListener('click', function (e) {
       if (e.target && e.target.closest && e.target.closest('.brand-logo')) { playLogo(); return; }
       if (!motionAllowed()) return;
@@ -440,12 +457,6 @@
     if (a.reminder && b.reminder && a.reminder !== b.reminder) return a.reminder < b.reminder ? -1 : 1;
     return priorityRank(a) - priorityRank(b);
   }
-  function isDefaultOrder(list) {
-    for (var i = 1; i < list.length; i++) {
-      if (defaultCompare(list[i - 1], list[i]) > 0) return false;
-    }
-    return true;
-  }
   // The tasks that share a list with this one (a day, or one "Anytime" list), in their shown order.
   function listmates(task, includeSelf) {
     var keys = datedKeys();
@@ -456,14 +467,26 @@
     }).sort(byOrder);
   }
 
+  // A list counts as "arranged by you" only when you dragged something in it (the tasks in it are then marked `manual`).
+  // Every other list always follows the default order: reminders first, then red, yellow, green, no colour.
+  function isManualList(task) {
+    return listmates(task, true).some(function (t) { return t.manual === true; });
+  }
+  function sortByDefault(list) {
+    var decorated = list.map(function (t, i) { return { t: t, i: i }; });
+    decorated.sort(function (x, y) { return defaultCompare(x.t, y.t) || (x.i - y.i); });
+    return decorated.map(function (d) { return d.t; });
+  }
+
   // mode 'place' (a new task, or one moved to another day): by the default order, or to the top of a list you
-  //   have arranged yourself. mode 'adjust' (its colour or time changed): re-placed only if the list was still in the
-  //   default order before the change (wasAuto, worked out by the caller before changing anything).
+  //   have arranged yourself. mode 'adjust' (its colour or time changed): re-placed only if the list is not one
+  //   you arranged yourself (wasAuto, worked out by the caller before changing anything).
   // Returns true if the task's position changed.
   function placeByPriority(task, mode, wasAuto) {
+    if (mode === 'place') task.manual = false; // placed afresh: it carries no "arranged" mark from its old list
     var others = listmates(task, false);
     var beforeIndex = listmates(task, true).indexOf(task);
-    var auto = typeof wasAuto === 'boolean' ? wasAuto : isDefaultOrder(others);
+    var auto = typeof wasAuto === 'boolean' ? wasAuto : !others.some(function (t) { return t.manual === true; });
     if (!auto && mode === 'adjust') return false;
     var at = 0;
     if (auto) {
@@ -473,8 +496,27 @@
       }
     }
     others.splice(at, 0, task);
+    if (auto) others = sortByDefault(others); // also tidies a list that an older version left out of order
+    var afterIndex = others.indexOf(task);
     others.forEach(function (t, i) { t.order = i; });
-    return beforeIndex !== at;
+    return beforeIndex !== afterIndex;
+  }
+
+  // Puts every list you have not arranged yourself into the default order (used when the app opens or data is loaded).
+  function autoSortAll() {
+    var keys = datedKeys();
+    var groups = {};
+    tasks.forEach(function (t) {
+      var k = t.date ? 'd' + t.date : 's' + segmentIndex(t, keys);
+      (groups[k] = groups[k] || []).push(t);
+    });
+    var changed = false;
+    Object.keys(groups).forEach(function (k) {
+      var list = groups[k].slice().sort(byOrder);
+      if (list.some(function (t) { return t.manual === true; })) return;
+      sortByDefault(list).forEach(function (t, i) { if (t.order !== i) { t.order = i; changed = true; } });
+    });
+    if (changed) needsMigrationSave = true;
   }
 
   // ---------- Saving and loading ----------
@@ -514,7 +556,8 @@
         series: (typeof t.series === 'string' && t.series) ? t.series.slice(0, 40) : (repeat ? id : ''),
         notified: (reminder || date) ? t.notified === true : false,
         // Older tasks had no "order": use their saved position so the order you saw is kept.
-        order: (typeof t.order === 'number' && isFinite(t.order)) ? t.order : out.length
+        order: (typeof t.order === 'number' && isFinite(t.order)) ? t.order : out.length,
+        manual: t.manual === true // true on the tasks of a list you arranged by dragging
       });
     });
 
@@ -1723,7 +1766,7 @@
       renderAll(); // puts the old value back
       return;
     }
-    var wasAuto = isDefaultOrder(listmates(task, true));
+    var wasAuto = !isManualList(task);
     task.reminder = r;
     task.notified = false; // a changed reminder is a new reminder; the old time no longer applies
     placeByPriority(task, 'adjust', wasAuto);
@@ -1859,7 +1902,7 @@
   function snoozeTask(task, kind) {
     if (!task || task.done || !findTask(task.id)) return '';
     var r = snoozeReminder(kind);
-    var wasAuto = isDefaultOrder(listmates(task, true));
+    var wasAuto = !isManualList(task);
     task.reminder = r;
     task.notified = false; // a new reminder
     placeByPriority(task, 'adjust', wasAuto);
@@ -1942,7 +1985,7 @@
 
     var meta = el('div', 'meta');
     var picker = makeColorPicker(task.color, function (color) {
-      var wasAuto = isDefaultOrder(listmates(task, true));
+      var wasAuto = !isManualList(task);
       task.color = color;
       var moved = placeByPriority(task, 'adjust', wasAuto);
       saveTasks();
@@ -2330,6 +2373,7 @@
           var task = findTask(li.dataset.id);
           if (!task) return;
           task.order = i;
+          task.manual = true; // you arranged this list: from now on nothing in it is moved automatically
           if (slot !== undefined && task.date === '') task.slot = slot;
         });
     });
@@ -2452,6 +2496,7 @@
   window.addEventListener('storage', function (e) {
     if (e.key === STORAGE_KEY && booted) {
       tasks = loadTasks();
+      autoSortAll();
       renderAll();
     }
   });
@@ -2917,6 +2962,7 @@
     currentPage = i;
     showPageState(i);
     if (i === 1) { dismissHint(); if (window.__bounceSettingsTitle) window.__bounceSettingsTitle(); }
+    else if (window.__playHeroIntro) window.__playHeroIntro();
     // keep the phone's Back button in step: Settings is one step "forward"
     try {
       if (i === 1) { if (!(history.state && history.state.cheqPage === 1)) history.pushState({ cheqPage: 1 }, ''); }
@@ -3300,6 +3346,7 @@
         if (!isNaN(dm) && dm <= now) t.notified = true;
       });
       tasks = pendingRestore;
+      autoSortAll();
       pendingRestore = null;
       backupConfirm.hidden = true;
       backupText.value = '';
@@ -3470,6 +3517,7 @@
     loadTheme();
     renderedToday = todayString();
     tasks = loadTasks();
+    autoSortAll();
     if (needsMigrationSave && tasks.length) saveTasks(); // stores the added fields for older tasks
     booted = true;
     if (!isNativeApp) { var notifyGroup = document.getElementById('set-notify'); if (notifyGroup) notifyGroup.hidden = true; } // reminders need the Android app

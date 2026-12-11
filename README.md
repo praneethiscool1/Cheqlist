@@ -26,6 +26,7 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 - **Voice typing**: say a task or a description instead of typing it, on a listening screen inside the app
 - **Undo**, **search** and **filter**, and one-tap **move to today**
 - **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
+- **Animated name and logo**: they play once by themselves when the app opens and each time you come back from Settings (tap them any time for another effect)
 - **Settings page**: swipe left, tap *Settings* in the bottom bar, or tap the gear for notifications, light/dark mode, widget, backup, updates, help and info, all in one uniform style
 - **Home-screen widget** where tapping a task ticks it
 - **Weekly backup file** in Downloads, with restore
@@ -39,7 +40,7 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 ## The details
 
 ### Days, priority and order
-Tasks are grouped by date. Within a day, tasks with a reminder time come first (nearest first), then red, yellow, green and no colour. Drag any task to arrange the day your own way. Tapping **Add** with no task name shows a "Give your task a name" pop-up and keeps everything else you chose. Tap a task's name to rename it, and tap or add a description under it. A task with no date goes in the "Anytime" list.
+Tasks are grouped by date. Within a day, tasks with a reminder time come first (nearest first), then red, yellow, green and no colour. This order is automatic for every day you have not rearranged. Drag any task to arrange that day your own way; from then on that day is left exactly as you put it (the app remembers this with a small flag on its tasks, so older lists that were left out of order are tidied once, and your dragged days are never touched). Tapping **Add** with no task name shows a "Give your task a name" pop-up and keeps everything else you chose. Tap a task's name to rename it, and tap or add a description under it. A task with no date goes in the "Anytime" list.
 
 ### Reminders
 Give a task a date and a time with the roller picker. On Android the reminder is scheduled with the phone's alarm system, so it arrives when the app is closed. Overdue tasks are flagged, and the app posts a notice the evening before and the morning of a due day. Notifications can be switched off with the bell at the top. The web version has no notifications: it only shows messages while the page is open.

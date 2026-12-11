@@ -1,5 +1,3 @@
-- Adding a task with no name now shows a clear pop-up: "Give your task a name". Your date, reminder, repeat and description are kept.
-- Settings: choose the time of the evening and morning notices (Settings, Notifications). They default to 8:00 PM and 8:00 AM.
-- Easier to find Settings: a Tasks / Settings bar at the bottom, plus a one-time tip that shows the swipe.
-- The Settings title bounces when you tap it.
-- Fixed the green message under Add widget being cut off.
+- The Cheqlist name and logo now animate once by themselves when the app opens, and each time you come back from Settings.
+- Fixed task order: tasks in a day now always follow reminder time, then red, yellow, green, no colour, unless you dragged that day yourself. Old lists that were left out of order are tidied once.
+- Dragging a task still keeps that day exactly in your order.
