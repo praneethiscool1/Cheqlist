@@ -1689,5 +1689,5 @@ body.voice-open .swipe-hint { display: none; }
 .set-title { display: flex; align-items: center; }
 .set-title .brand-logo {
   width: calc(0.88 * clamp(2.3rem, 13vw, 3.6rem)); height: calc(0.88 * clamp(2.3rem, 13vw, 3.6rem));
-  flex: none; margin-right: 0.3em; vertical-align: baseline;
+  flex: none; margin-right: calc(0.1 * clamp(2.3rem, 13vw, 3.6rem)); vertical-align: baseline;
 }

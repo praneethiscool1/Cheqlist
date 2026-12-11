@@ -1,1 +1,1 @@
-- The logo beside the Settings title is now the same size as the logo on the Tasks page.
+- The logo and the Settings title now sit closer together, like on the Tasks page.
