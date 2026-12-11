@@ -1,3 +1,3 @@
-- The Cheqlist name and logo now animate once by themselves when the app opens, and each time you come back from Settings.
-- Fixed task order: tasks in a day now always follow reminder time, then red, yellow, green, no colour, unless you dragged that day yourself. Old lists that were left out of order are tidied once.
-- Dragging a task still keeps that day exactly in your order.
+- The title on the first page now says "Tasks".
+- Tapping the Tasks title, its logo or the Settings title plays a random animation each time, never the same one twice in a row.
+- The automatic animation still plays once when the app opens and once when you come back from Settings.

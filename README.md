@@ -26,7 +26,7 @@ Cheqlist is a personal to-do app built around **days**: tasks sit under the date
 - **Voice typing**: say a task or a description instead of typing it, on a listening screen inside the app
 - **Undo**, **search** and **filter**, and one-tap **move to today**
 - **Snooze** from the notification (10 minutes, 1 hour, tomorrow)
-- **Animated name and logo**: they play once by themselves when the app opens and each time you come back from Settings (tap them any time for another effect)
+- **Animated name and logo**: the first page is titled **Tasks**; its title and logo play once by themselves when the app opens and each time you come back from Settings. Tapping the Tasks title, its logo or the Settings title plays a random effect (never the same one twice in a row)
 - **Settings page**: swipe left, tap *Settings* in the bottom bar, or tap the gear for notifications, light/dark mode, widget, backup, updates, help and info, all in one uniform style
 - **Home-screen widget** where tapping a task ticks it
 - **Weekly backup file** in Downloads, with restore

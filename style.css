@@ -1673,3 +1673,9 @@ body.voice-open .swipe-hint { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .set-title.bounce .set-letter, .app.nudge, .swipe-hint, .swipe-hint-arrows i, .sheet-root.is-alert .sheet { animation: none; transition: none; }
 }
+
+/* Settings title: the other tap effects (a tap picks one at random) */
+.set-title.b-wave .set-letter { animation: tWave 0.7s var(--spring) both; animation-delay: calc(var(--i) * 45ms); }
+.set-title.b-flip .set-letter { animation: tFlip 0.8s var(--ease) both; animation-delay: calc(var(--i) * 55ms); }
+.set-title.b-jelly { animation: tJelly 0.8s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .set-title.b-wave .set-letter, .set-title.b-flip .set-letter, .set-title.b-jelly { animation: none; } }

@@ -294,18 +294,23 @@
       wordEl.appendChild(s);
     });
     var titleEffects = ['t-wave', 't-flip', 't-jelly'];
-    var titleNext = 0;
+    var titleLast = -1;
     var titleTimer = null;
     var logoEffects = ['l-pop', 'l-spin', 'l-draw'];
-    var logoNext = 0;
+    var logoLast = -1;
+    function randomOther(n, last) { // a random index that is not the one used last time
+      if (n < 2) return 0;
+      var i = Math.floor(Math.random() * (n - 1));
+      return i >= last && last >= 0 ? i + 1 : i;
+    }
     var logoTimer = null;
     var logoEl = heroDay.querySelector('.brand-logo');
     function playLogo() {
       if (!logoEl || !motionAllowed()) return;
       logoEffects.forEach(function (c) { logoEl.classList.remove(c); });
       void logoEl.getBoundingClientRect(); // lets the same effect restart if you tap quickly
-      logoEl.classList.add(logoEffects[logoNext % logoEffects.length]);
-      logoNext++;
+      logoLast = randomOther(logoEffects.length, logoLast);
+      logoEl.classList.add(logoEffects[logoLast]);
       clearTimeout(logoTimer);
       logoTimer = setTimeout(function () { logoEffects.forEach(function (c) { logoEl.classList.remove(c); }); }, 1100);
     }
@@ -331,8 +336,8 @@
       if (!motionAllowed()) return;
       titleEffects.forEach(function (c) { heroDay.classList.remove(c); });
       void heroDay.offsetWidth; // lets the same effect restart if you tap quickly
-      heroDay.classList.add(titleEffects[titleNext % titleEffects.length]);
-      titleNext++;
+      titleLast = randomOther(titleEffects.length, titleLast);
+      heroDay.classList.add(titleEffects[titleLast]);
       clearTimeout(titleTimer);
       titleTimer = setTimeout(function () { titleEffects.forEach(function (c) { heroDay.classList.remove(c); }); }, 1200);
     });
@@ -2961,7 +2966,7 @@
     if (i === currentPage) return;
     currentPage = i;
     showPageState(i);
-    if (i === 1) { dismissHint(); if (window.__bounceSettingsTitle) window.__bounceSettingsTitle(); }
+    if (i === 1) { dismissHint(); if (window.__bounceSettingsTitle) window.__bounceSettingsTitle(false); }
     else if (window.__playHeroIntro) window.__playHeroIntro();
     // keep the phone's Back button in step: Settings is one step "forward"
     try {
@@ -3029,16 +3034,25 @@
       setTitle.appendChild(sp);
     });
     var titleTimer = null;
-    var bounceTitle = function () {
+    var setEffects = ['bounce', 'b-wave', 'b-flip', 'b-jelly'];
+    var setLast = -1;
+    var bounceTitle = function (random) {
       if (!motionAllowed()) return;
-      setTitle.classList.remove('bounce');
+      setEffects.forEach(function (c) { setTitle.classList.remove(c); });
       void setTitle.offsetWidth;
-      setTitle.classList.add('bounce');
+      var cls = 'bounce'; // arriving on the page always hops; a tap picks any effect at random
+      if (random === true) {
+        var i = Math.floor(Math.random() * (setEffects.length - 1));
+        if (setLast >= 0 && i >= setLast) i++;
+        setLast = i;
+        cls = setEffects[i];
+      }
+      setTitle.classList.add(cls);
       clearTimeout(titleTimer);
-      titleTimer = setTimeout(function () { setTitle.classList.remove('bounce'); }, 1100);
+      titleTimer = setTimeout(function () { setEffects.forEach(function (c) { setTitle.classList.remove(c); }); }, 1200);
     };
-    setTitle.addEventListener('click', bounceTitle);
-    setTitle.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bounceTitle(); } });
+    setTitle.addEventListener('click', function () { bounceTitle(true); });
+    setTitle.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bounceTitle(true); } });
     window.__bounceSettingsTitle = bounceTitle;
   }
 
