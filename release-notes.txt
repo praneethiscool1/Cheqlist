@@ -1,3 +1,2 @@
-- The title on the first page now says "Tasks".
-- Tapping the Tasks title, its logo or the Settings title plays a random animation each time, never the same one twice in a row.
-- The automatic animation still plays once when the app opens and once when you come back from Settings.
+- The logo now sits level with the title on the Tasks page (it was a little too high).
+- The Settings title now has the same logo, with the same animations: it pops when you open Settings, and a tap on it plays a random effect.

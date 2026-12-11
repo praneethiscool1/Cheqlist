@@ -3026,6 +3026,31 @@
     var titleText = setTitle.textContent;
     setTitle.setAttribute('aria-label', titleText);
     setTitle.textContent = '';
+    // the same logo as on the Tasks page, with the same effects
+    var setLogo = null;
+    var srcLogo = document.querySelector('#hero-day .brand-logo');
+    if (srcLogo) {
+      setLogo = srcLogo.cloneNode(true);
+      setLogo.setAttribute('class', 'brand-logo');
+      setTitle.appendChild(setLogo);
+    }
+    var setLogoEffects = ['l-pop', 'l-spin', 'l-draw'];
+    var setLogoLast = -1;
+    var setLogoTimer = null;
+    var playSetLogo = function (random) {
+      if (!setLogo || !motionAllowed()) return;
+      setLogoEffects.forEach(function (c) { setLogo.classList.remove(c); });
+      void setLogo.getBoundingClientRect();
+      var i = 0; // arriving on the page always pops; a tap picks one at random
+      if (random === true) {
+        i = Math.floor(Math.random() * (setLogoEffects.length - 1));
+        if (setLogoLast >= 0 && i >= setLogoLast) i++;
+        setLogoLast = i;
+      }
+      setLogo.classList.add(setLogoEffects[i]);
+      clearTimeout(setLogoTimer);
+      setLogoTimer = setTimeout(function () { setLogoEffects.forEach(function (c) { setLogo.classList.remove(c); }); }, 1100);
+    };
     titleText.split('').forEach(function (ch, n) {
       var sp = el('span', 'set-letter');
       sp.setAttribute('aria-hidden', 'true');
@@ -3048,10 +3073,14 @@
         cls = setEffects[i];
       }
       setTitle.classList.add(cls);
+      if (random !== true) playSetLogo(false);
       clearTimeout(titleTimer);
       titleTimer = setTimeout(function () { setEffects.forEach(function (c) { setTitle.classList.remove(c); }); }, 1200);
     };
-    setTitle.addEventListener('click', function () { bounceTitle(true); });
+    setTitle.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.brand-logo')) playSetLogo(true);
+      else bounceTitle(true);
+    });
     setTitle.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bounceTitle(true); } });
     window.__bounceSettingsTitle = bounceTitle;
   }
