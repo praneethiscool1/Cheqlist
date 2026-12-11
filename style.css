@@ -1684,3 +1684,10 @@ body.voice-open .swipe-hint { display: none; }
 .brand-logo { width: 0.88em; height: 0.88em; margin-right: 0.08em; vertical-align: -0.08em; }
 .set-title .brand-logo { margin-right: 0.14em; }
 @media (max-width: 300px) { .set-title .brand-logo { display: none; } }
+
+/* Settings logo: exactly the size of the logo on the Tasks page; the title text is centred beside it */
+.set-title { display: flex; align-items: center; }
+.set-title .brand-logo {
+  width: calc(0.88 * clamp(2.3rem, 13vw, 3.6rem)); height: calc(0.88 * clamp(2.3rem, 13vw, 3.6rem));
+  flex: none; margin-right: 0.3em; vertical-align: baseline;
+}
